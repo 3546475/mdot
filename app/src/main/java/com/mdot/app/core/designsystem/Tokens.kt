@@ -331,10 +331,8 @@ object BottomBarSpec {
      *  演进：v0.6.19 初版 64dp（当时仅图标底栏，显大）→ v0.6.20 缩到 52dp（与居中胶囊同尺寸）
      *  → 当前 58dp（52dp 在带文字底栏旁偏小）） */
     val sideActionSize = 58.dp
-    /** 底栏浮层效果：投影高度（让底栏看起来浮在页面内容之上；6dp → 3dp → 2dp 逐次调淡） */
-    val barElevation = 2.dp
-    /** 底栏浮层效果：0.5dp outlineVariant 细描边（**仅非毛玻璃**；毛玻璃的边界改由
-     *  [GlassLiftSpec] 的 1dp 白色外缘亮线承担） */
+    /** 底栏浮层效果：0.5dp outlineVariant 细描边（**仅实底**；玻璃的边界改由
+     *  [GlassLiftSpec] 的 1dp 白色外缘亮线承担）；投影配方见 [SolidShadowSpec] */
     val barBorderWidth = 0.5.dp
     /** 「固定长度」档：胶囊固定为该个数槽位宽（仍受可用宽上限约束） */
     val fixedCellCount = 4

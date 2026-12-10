@@ -9,9 +9,11 @@ import kotlin.math.abs
  * ══ 底栏「越往外越淡」的阴影曲线守门 ══════════════════════════════
  * 纯 JVM，不依赖设备、不依赖 UI（与 `SpacingContractTest`/`DialogContractTest` 同族）。
  *
- * 被测的是 `CapsuleLift.kt` 里的纯函数 [computeShadowBands]：它把「紧贴形状处峰值 α、
- * 往外按 `(1-d/spread)^curve` 缓出到 0」这条目标曲线，翻译成一层层**已量化到 1/255** 的
- * 黑色圆角矩形（`ShadowBand`）。
+ * 被测的是 `CapsuleLift.kt` 里的两个纯函数：
+ * - [computeShadowBands]：把「紧贴形状处峰值 α、往外按 `(1-d/spread)^curve` 缓出到 0」这条目标曲线，
+ *   翻译成一层层**已量化到 1/255** 的 `ShadowBand`（实心圆角矩形，玻璃档用）；
+ * - [computeShadowRings]：把同一批环带折成「只描一圈」的 `ShadowRing`（实底档用）——
+ *   `extraWidth` 拉出的「按钮右置」间隙里不能落笔，否则整片被涂灰（docs/11 134）。
  *
  * 为什么必须有这个测试：这套阴影的**唯一**问题是「看起来对不对」，而唯一的杠杆是 α 的量化
  * （8-bit 下每层只能是 1/255 的整数倍）——2026-10 已经因此翻车两次：
@@ -141,6 +143,46 @@ class CapsuleLiftShadowTest {
             assertTrue(
                 "名义峰值 $p 的实际贴边累计 $edge 偏离过大 ⇒ 量化又把它放大了",
                 abs(edge - p) <= 3f / 255f,
+            )
+        }
+    }
+
+    // ── 环（只描轮廓、不填圈内；实底档的「按钮右置」用它）────────────────
+
+    @Test
+    fun `环只画形状之外_最内圈从形状边缘起笔`() {
+        val rings = computeShadowRings(computeShadowBands(spread, layers, peak, 2f))
+        assertTrue("环不能为空", rings.isNotEmpty())
+        rings.forEach { r ->
+            val inner = r.growPx - r.widthPx / 2f
+            assertTrue("环内边界 $inner < 0 ⇒ 会涂进形状/间隙内部", inner >= -0.01f)
+        }
+        val innermost = rings.last()
+        assertEquals("最内圈应贴到形状边缘", 0f, innermost.growPx - innermost.widthPx / 2f, 0.01f)
+    }
+
+    @Test
+    fun `环首尾相接_不重叠也不留缝`() {
+        val rings = computeShadowRings(computeShadowBands(spread, layers, peak, 2f))
+        rings.zipWithNext { outer, inner ->
+            assertEquals(
+                "相邻环必须在同一半径接上",
+                outer.growPx - outer.widthPx / 2f,
+                inner.growPx + inner.widthPx / 2f,
+                0.01f,
+            )
+        }
+    }
+
+    @Test
+    fun `每圈画出该距离的总不透明度_不是这一圈的增量`() {
+        val bands = computeShadowBands(spread, layers, peak, 2f)
+        val rings = computeShadowRings(bands)
+        rings.forEach { r ->
+            val expected = cumulativeAt(bands, r.growPx)
+            assertTrue(
+                "半径 ${r.growPx} 处应画出累计 $expected，实际 ${r.alpha} ⇒ 环只画了增量，阴影会整体变淡",
+                abs(r.alpha - expected) <= 1.5f / 255f,
             )
         }
     }

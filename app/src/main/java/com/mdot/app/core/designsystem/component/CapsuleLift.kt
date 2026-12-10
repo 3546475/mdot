@@ -45,6 +45,34 @@ import kotlin.math.roundToInt
  */
 internal data class ShadowBand(val growPx: Float, val alpha: Float)
 
+/**
+ * 阴影环：只画「半径 [growPx]、厚 [widthPx]」这一圈，**不回填圈内**。
+ *
+ * 实心填充在「按钮右置」时会把胶囊与圆钮之间的间隙整片涂灰：阴影宽度用 `extraWidth`
+ * 撑到了圆钮右缘，所有层同时覆盖这 8dp，间隙上方又没有不透明内容遮住（docs/11 134）。
+ */
+internal data class ShadowRing(val growPx: Float, val widthPx: Float, val alpha: Float)
+
+/**
+ * 环形几何：`bands` 由外到内（`growPx` 递减），每圈只占「下一层 grow 到自己 grow」，
+ * 最内圈补到形状边缘（内边界 = 0）。
+ *
+ * α 用**前缀累计**（`bands[0..i]` 合在一起的不透明度）：实心填充靠各层叠乘得到累计，
+ * 环与环不再重叠，每圈要自己画出该距离的总深度，否则只剩 1/层数 的深度、阴影整体变淡。
+ */
+internal fun computeShadowRings(bands: List<ShadowBand>): List<ShadowRing> {
+    var clear = 1f // 该距离处仍未被遮住的剩余比例
+    return bands.mapIndexed { i, band ->
+        clear *= 1f - band.alpha
+        val inner = bands.getOrNull(i + 1)?.growPx ?: 0f
+        ShadowRing(
+            growPx = (band.growPx + inner) / 2f,
+            widthPx = band.growPx - inner,
+            alpha = ((1f - clear) / SHADOW_ALPHA_STEP).roundToInt() * SHADOW_ALPHA_STEP,
+        )
+    }.filter { it.widthPx > 0f && it.alpha > 0f }
+}
+
 /** 8-bit 混合下每层能表示的最小不透明度（1/255） */
 internal const val SHADOW_ALPHA_STEP = 1f / 255f
 
@@ -184,24 +212,43 @@ fun Modifier.capsuleEdgeHighlight(
 }
 
 /**
- * 叠层胶囊阴影本体：按 [bands]（由外到内、已量化）逐圈画黑色圆角矩形。
+ * 叠层胶囊阴影本体：按 [bands]（由外到内、已量化）逐圈画圆角矩形。
  *
  * 这是**环境阴影**不是方向投影：只靠 `offsetY` 整体下移，柔度由 [ShadowBand.growPx] 决定。
  * 曲线（峰值 / 衰减 / 向外的尾巴）全在 [computeShadowBands] 里算好，这里只管画。
+ *
+ * @param outlineOnly `true` 时只描轮廓环（[computeShadowRings]）、不填圈内——实底档用它，
+ *   `extraWidth` 拉出的间隙里才不会落笔；玻璃档保持实心填充（形状本就覆盖它自己的底）。
  */
-private fun DrawScope.drawCapsuleShadow(
+internal fun DrawScope.drawCapsuleShadow(
     bands: List<ShadowBand>,
     offsetY: Float,
     /** 向右额外铺开的宽度（见 [capsuleAmbientShadow]）：形状仍取「高度/2」为圆角 ⇒ 加宽后是更长的胶囊 */
     extraWidth: Float = 0f,
+    /** 阴影色：玻璃档用黑；实底档由 [SolidShadowSpec.tint] 传入（略偏冷的近黑） */
+    color: Color = Color.Black,
+    outlineOnly: Boolean = false,
 ) {
     if (bands.isEmpty()) return
     val radius = size.height / 2f
     val width = size.width + extraWidth
+    if (outlineOnly) {
+        // 以环中线为路径、环厚为线宽 ⇒ 画出 [内边界, 外边界] 这一圈，圈内不落笔
+        computeShadowRings(bands).forEach { ring ->
+            drawRoundRect(
+                color = color.copy(alpha = ring.alpha),
+                topLeft = Offset(-ring.growPx, -ring.growPx + offsetY),
+                size = Size(width + ring.growPx * 2f, size.height + ring.growPx * 2f),
+                cornerRadius = CornerRadius(radius + ring.growPx),
+                style = Stroke(width = ring.widthPx),
+            )
+        }
+        return
+    }
     bands.forEach { band -> // 已按由外到内排好：先铺最外圈最淡的
         val grow = band.growPx
         drawRoundRect(
-            color = Color.Black.copy(alpha = band.alpha),
+            color = color.copy(alpha = band.alpha),
             topLeft = Offset(-grow, -grow + offsetY),
             size = Size(width + grow * 2f, size.height + grow * 2f),
             cornerRadius = CornerRadius(radius + grow),

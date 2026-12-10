@@ -54,6 +54,7 @@ import com.mdot.app.core.designsystem.BottomBarSpec
 import com.mdot.app.core.designsystem.GlassCardSpec
 import com.mdot.app.core.designsystem.GlassLiftSpec
 import com.mdot.app.core.designsystem.GlassLiquidSpec
+import com.mdot.app.core.designsystem.SolidShadowSpec
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.drawBackdrop
 import com.mdot.app.core.designsystem.Radius
@@ -171,7 +172,10 @@ fun JiabanBottomBar(
         else -> androidx.compose.ui.graphics.SolidColor(barColor)
     }
     // 浮起胶囊的「阴影 + 亮线 + 内晕」（玻璃档与液滴共用；非玻璃仍走 M3 投影 + 细描边）
+    // 浮起胶囊的「阴影 + 亮线 + 内晕」（玻璃档与液滴共用）
     val liftStyle = rememberCapsuleLiftStyle()
+    // 实底档的「贴边段 + 环境段」多层阴影
+    val solidShadowStyle = rememberSolidShadowStyle()
     // 衬托渐变：模糊层内淡色（空内容时给玻璃可糊之物）
     val scrimBrush = remember(cs) {
         androidx.compose.ui.graphics.Brush.verticalGradient(
@@ -318,8 +322,9 @@ fun JiabanBottomBar(
             // **裁到节点自身边界**——不补这段上边距，从二级页返回一级页时「底栏上方那圈阴影」
             // 会等到动画结束（alpha 回到 1、图层被丢弃）才突然冒出来（用户 2026-10-23 报）。
             // 只补上方：左右已被 `fillMaxWidth` 覆盖，下方就是屏幕底（再往外本来就看不见）。
-            // 圆角+下移量取令牌 [GlassLiftSpec.bleed]，改阴影配方时这里跟着走。
-            .padding(top = if (glass) GlassLiftSpec.bleed else 0.dp)
+            // 圆角+下移量取令牌：玻璃走 [GlassLiftSpec.bleed]，实底走 [SolidShadowSpec.bleed]，
+            // 改阴影配方时两个令牌跟着走。
+            .padding(top = if (glass) GlassLiftSpec.bleed else SolidShadowSpec.bleed)
             .padding(horizontal = BottomBarSpec.horizontalMargin)
             .navigationBarsPadding()
             .padding(bottom = BottomBarSpec.bottomMargin),
@@ -341,32 +346,30 @@ fun JiabanBottomBar(
         val sideShiftPx = if (sideAction != null) {
             with(density) { BottomBarSpec.sideActionGap.toPx() + BottomBarSpec.sideActionSize.toPx() }
         } else 0f
+        // 阴影向右铺到圆钮右缘的量（**仅玻璃**，见 docs/11 098）。
+        // 实底档**不许**铺：实底两层阴影到 26dp、靠环形叠乘，一旦把间隙纳入形状，
+        // 阴影的上下边会拉成直条横穿间隙、圆钮外还会露出约 3dp 底色环（胶囊端帽 32dp > 钮半径 29dp），
+        // 观感就像间隙里多了一层（docs/11 134）。
+        val sideShadowExtra = if (sideAction != null) {
+            BottomBarSpec.sideActionGap + BottomBarSpec.sideActionSize
+        } else {
+            0.dp
+        }
         Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .offset { IntOffset((-sideShiftPx / 2f).roundToInt(), 0) }
                 .width(with(density) { barWpx.toDp() })
                 .height(BottomBarSpec.height)
-                // 浮层效果两条路：
-                // - 非玻璃：M3 投影 + 0.5dp outlineVariant 细描边；
-                // - 玻璃（毛玻璃/液态玻璃同款）：配方卡「浮起胶囊」——叠层环境阴影（仅日间）+ 1dp 白亮线 + 2dp 内晕，
+                // 浮层效果两条路（**同一套环带引擎**，阴影画在 clip 之外、与组件同一次绘制）：
+                // - 实底：贴边段 + 环境段的多层阴影（[SolidShadowSpec]）+ 0.5dp outlineVariant 细描边；
+                // - 玻璃（毛玻璃/液态玻璃同款）：环境阴影（仅日间）+ 1dp 白亮线 + 2dp 内晕，
                 //   见 component/CapsuleLift.kt 与 GlassLiftSpec。
                 // ⚠️ 阴影必须挂在 `.clip()` **之前**（画在裁切之外）；亮线/内晕必须挂在链尾
                 //   （画在内容之后，否则选中胶囊/图标会盖住亮线）。
                 .then(
-                    if (glass) Modifier.capsuleAmbientShadow(
-                        liftStyle,
-                        // 「按钮右置」：圆钮与胶囊并排、是**同一块浮起的面** ⇒ 阴影由胶囊一处
-                        // 一直画到圆钮右缘（间距 + 直径），圆钮自己不再画。
-                        // 两边各画一遍会在 8dp 间距处叠成近双倍暗（1-(1-α)²），用户 2026-10 报
-                        // 「右置按钮的阴影与底栏阴影重叠导致观感较重」，见 docs/11 098。
-                        extraWidth = if (sideAction != null) {
-                            BottomBarSpec.sideActionGap + BottomBarSpec.sideActionSize
-                        } else {
-                            0.dp
-                        },
-                    )
-                    else Modifier.shadow(elevation = BottomBarSpec.barElevation, shape = shape),
+                    if (glass) Modifier.capsuleAmbientShadow(liftStyle, extraWidth = sideShadowExtra)
+                    else Modifier.solidShadow(solidShadowStyle),
                 )
                 .clip(shape)
                 .then(
