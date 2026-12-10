@@ -28,12 +28,20 @@ android {
     namespace = "com.mdot.app"
     compileSdk = 37
 
+    // Robolectric 需要合入 App 的资源表才能测到 R.string（文案类回归）；
+    // 不开的话 context.getString(R.string.x) 一律抛 Resources$NotFoundException。
+    testOptions {
+        unitTests {
+            isIncludeAndroidResources = true
+        }
+    }
+
     defaultConfig {
         applicationId = "com.mdot.app"
         minSdk = 29
         targetSdk = 35
-        versionCode = 70
-        versionName = "0.7.11.0"
+        versionCode = 71
+        versionName = "0.7.12.0"
     }
 
     signingConfigs {

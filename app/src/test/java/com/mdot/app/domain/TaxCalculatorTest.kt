@@ -16,8 +16,10 @@ class TaxCalculatorTest {
         additional: Long = 0,
         paid: Long = 0,
         months: Int = 1,
+        deduction: Long = 0,
     ) = TaxCalculator.Input(
         cumulativeIncomeCents = income,
+        cumulativeDeductionCents = deduction,
         cumulativeSpecialCents = special,
         cumulativeAdditionalCents = additional,
         cumulativePaidCents = paid,
@@ -96,6 +98,14 @@ class TaxCalculatorTest {
         val out = TaxCalculator.estimate(input(income = 120_000_000, months = 9))
         assertEquals(45, out.ratePercent)
         assertEquals(33_783_000, out.cumulativeTaxCents)
+    }
+
+    @Test
+    fun `扣款项目冲减应税收入`() {
+        // 15000 − 事假扣款 2000 − 5000 = 8000 → 3% = 240 元
+        val out = TaxCalculator.estimate(input(income = 1_500_000, months = 1, deduction = 200_000))
+        assertEquals(800_000, out.taxableCents)
+        assertEquals(24_000, out.currentTaxCents)
     }
 
     @Test

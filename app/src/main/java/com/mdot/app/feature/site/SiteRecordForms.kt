@@ -209,7 +209,7 @@ internal fun AdvanceForm(state: SiteRecordUiState, vm: SiteRecordViewModel) {
         onValueChange = vm::onAdvanceAmount,
     ) {
         Text(
-            stringResource(R.string.site_advance_yuan_unit),
+            stringResource(R.string.site_yuan_unit),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )

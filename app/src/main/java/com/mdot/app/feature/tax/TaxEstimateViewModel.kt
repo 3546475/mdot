@@ -1,11 +1,13 @@
 package com.mdot.app.feature.tax
 
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mdot.app.R
 import com.mdot.app.core.datastore.SettingsDataSource
 import com.mdot.app.domain.TaxCalculator
+import com.mdot.app.domain.taxYearTotalsUpTo
 import com.mdot.app.domain.model.PayMonthSheet
-import com.mdot.app.domain.model.PayMonthSource
 import com.mdot.app.domain.model.SalaryConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +21,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 import java.time.YearMonth
 import javax.inject.Inject
 
@@ -42,50 +43,42 @@ class TaxEstimateViewModel @Inject constructor(
     /** 用户在手输的「本期税额」文本；null = 仍显示估算值 */
     private val manualText = MutableStateFlow<String?>(null)
 
-    private val message = MutableStateFlow<String?>(null)
-    val messageFlow: StateFlow<String?> = message.asStateFlow()
-    fun clearMessage() { message.value = null }
-
-    /** 目标月 + 当年 12 个月单据（一次 DataStore 读取） */
+    /** 目标月 + 全部存盘单据（税月可跨年，只取当年会漏掉上一年 12 月的周期单据） */
     private val yearSheets = month.flatMapLatest { m ->
-        settings.payMonthsFlow(m.year).map { m to it }
+        settings.allPayMonthsFlow.map { m to it }
     }
 
     val state: StateFlow<TaxUiState> = combine(
         yearSheets,
         settings.salaryFlow,
         manualText,
-    ) { (m, months), salary, manual ->
+    ) { (m, sheets), salary, manual ->
         TaxUiState(
             month = m,
-            estimateInput = buildInput(m, salary, months),
+            estimateInput = buildInput(m, salary, sheets),
             additionalMonthlyCents = salary.taxAdditionalDeductionCents,
             deductionKeys = salary.taxDeductionItemKeys,
             manualText = manual,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), TaxUiState())
 
-    /** 累计口径：收入/专项扣除/已预缴都从当年 1 月算到目标月 */
+    /** 累计口径：按**税月**归集（单据自带区间优先），收入/专项扣除都算到目标月。
+     *  税月必须按**每张单据自己的 key** 算（旧 `taxMonthOf(m, sheet)` 会把无区间单据全塔到目标月） */
     private fun buildInput(
         m: YearMonth,
         salary: SalaryConfig,
-        months: Map<Int, PayMonthSheet>,
+        sheets: Map<String, PayMonthSheet>,
     ): TaxCalculator.Input {
-        val upToThis = months.filterKeys { it <= m.monthValue }.values
-        val upToPrev = months.filterKeys { it < m.monthValue }.values
+        val totals = taxYearTotalsUpTo(m, sheets)
         return TaxCalculator.Input(
-            cumulativeIncomeCents = upToThis.sumOf { it.incomeCents },
-            cumulativeSpecialCents = upToThis.sumOf { it.deductionCents + it.otherCents - taxRowOf(it) },
+            cumulativeIncomeCents = totals.incomeThroughCents,
+            cumulativeDeductionCents = totals.deductionThroughCents,
+            cumulativeSpecialCents = totals.specialThroughCents,
             cumulativeAdditionalCents = salary.taxAdditionalDeductionCents * m.monthValue,
-            cumulativePaidCents = upToPrev.sumOf { taxRowOf(it) },
+            cumulativePaidCents = totals.paidBeforeCents,
             months = m.monthValue,
         )
     }
-
-    /** 某月单据里的「个人所得税」行金额 */
-    private fun taxRowOf(sheet: PayMonthSheet): Long =
-        sheet.other.firstOrNull { it.id == PayMonthSheet.TAX_ROW_ID }?.amountCents ?: 0L
-
     fun onMonth(target: YearMonth) {
         month.value = target
         manualText.value = null
@@ -106,34 +99,17 @@ class TaxEstimateViewModel @Inject constructor(
             manualText.value = null
         }
     }
-
-    /** 把页面上的税额填进目标月的记月单据（engineCents 存估算值，便于日后对账） */
-    fun applyToMonth(currentTaxCents: Long, estimatedCents: Long) {
-        viewModelScope.launch {
-            val m = month.value
-            val key = m.toString()
-            val sheet = settings.payMonthFlow(key).first() ?: PayMonthSheet.default()
-            val next = sheet.copy(
-                other = sheet.other.map { item ->
-                    if (item.id != PayMonthSheet.TAX_ROW_ID) item
-                    else item.copy(
-                        amountCents = currentTaxCents,
-                        source = PayMonthSource.ESTIMATED,
-                        engineCents = estimatedCents,
-                        syncedAt = LocalDate.now().toString(),
-                    )
-                },
-            )
-            settings.setPayMonth(key, next)
-            message.value = "已填入 ${m.year}年${m.monthValue}月记月"
-        }
-    }
 }
-
 /** 个税页状态（估算结果全部由 [estimateInput] 现算，不缓存） */
 data class TaxUiState(
     val month: YearMonth = YearMonth.now(),
-    val estimateInput: TaxCalculator.Input = TaxCalculator.Input(0, 0, 0, 0, 1),
+    val estimateInput: TaxCalculator.Input = TaxCalculator.Input(
+        cumulativeIncomeCents = 0,
+        cumulativeSpecialCents = 0,
+        cumulativeAdditionalCents = 0,
+        cumulativePaidCents = 0,
+        months = 1,
+    ),
     val additionalMonthlyCents: Long = 0,
     val deductionKeys: Set<String> = emptySet(),
     val manualText: String? = null,
@@ -148,24 +124,27 @@ data class TaxUiState(
  * [common] = 「常用」：弹层里置顶成一组，先把最可能用到的摆到眼前（用户 2026-09-23 提：8 项一眼排开太多）。
  * 判定依据：这四项**全国统一、覆盖面最广**——子女教育 / 婴幼儿照护 / 赡养老人 / 住房贷款利息；
  * 住房租金分一线/二线/其他三个城市档位（属于「按城市挑一个」的子选择）与继续教育归「其他」。
+ *
+ * ⚠️ 显示名走 [labelRes] 而不是中文字面量：与 `ChoicePillOption` / `HomeCardContentUi` 同一惯例
+ * （硬规则 10——用户可见文案进 strings），改文案不用改代码。
  */
 data class TaxDeductionItem(
     val key: String,
-    val label: String,
+    @StringRes val labelRes: Int,
     val monthlyCents: Long,
     val common: Boolean = false,
 )
 
 object TaxDeductionItems {
     val ALL = listOf(
-        TaxDeductionItem("child_edu", "子女教育", 200_000L, common = true),
-        TaxDeductionItem("infant", "婴幼儿照护", 200_000L, common = true),
-        TaxDeductionItem("elderly", "赡养老人", 300_000L, common = true),
-        TaxDeductionItem("continuing_edu", "继续教育", 40_000L),
-        TaxDeductionItem("mortgage", "住房贷款利息", 100_000L, common = true),
-        TaxDeductionItem("rent_1500", "住房租金（一线）", 150_000L),
-        TaxDeductionItem("rent_1100", "住房租金（二线）", 110_000L),
-        TaxDeductionItem("rent_800", "住房租金（其他）", 80_000L),
+        TaxDeductionItem("child_edu", R.string.tax_deduction_item_child_edu, 200_000L, common = true),
+        TaxDeductionItem("infant", R.string.tax_deduction_item_infant, 200_000L, common = true),
+        TaxDeductionItem("elderly", R.string.tax_deduction_item_elderly, 300_000L, common = true),
+        TaxDeductionItem("continuing_edu", R.string.tax_deduction_item_continuing_edu, 40_000L),
+        TaxDeductionItem("mortgage", R.string.tax_deduction_item_mortgage, 100_000L, common = true),
+        TaxDeductionItem("rent_1500", R.string.tax_deduction_item_rent_1500, 150_000L),
+        TaxDeductionItem("rent_1100", R.string.tax_deduction_item_rent_1100, 110_000L),
+        TaxDeductionItem("rent_800", R.string.tax_deduction_item_rent_800, 80_000L),
     )
 
     /** 「常用」组（弹层里置顶）；其余项走 [other] */

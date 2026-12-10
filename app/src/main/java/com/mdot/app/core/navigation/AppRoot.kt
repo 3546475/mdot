@@ -94,6 +94,8 @@ import com.mdot.app.core.designsystem.component.LocalOverlayDialogs
 import com.mdot.app.core.designsystem.component.FullscreenOverlay
 import com.mdot.app.feature.settings.ChangelogGuideContent
 import com.mdot.app.feature.settings.ChangelogScreen
+import com.mdot.app.feature.settings.LicenseDetailScreen
+import com.mdot.app.feature.settings.LicensesScreen
 
 @Composable
 fun AppRoot(firstLaunchDone: Boolean, appVm: AppViewModel, backdropBlurState: BackdropBlurState, backdropFullState: BackdropBlurState) {
@@ -473,6 +475,27 @@ private fun AppRootContent(
                 composable(Routes.CHANGELOG) {
                     AdaptiveContainer {
                         ChangelogScreen(onBack = { navController.popBackStack() })
+                    }
+                }
+                composable(Routes.LICENSES) {
+                    AdaptiveContainer {
+                        LicensesScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenLicense = { licenseId ->
+                                navTo(navController, Routes.licenseDetail(licenseId), slots)
+                            },
+                        )
+                    }
+                }
+                composable(
+                    Routes.LICENSE_DETAIL_PATTERN,
+                    arguments = listOf(navArgument("license") { type = NavType.StringType; defaultValue = "" }),
+                ) {
+                    AdaptiveContainer {
+                        LicenseDetailScreen(
+                            licenseId = it.arguments?.getString("license").orEmpty(),
+                            onBack = { navController.popBackStack() },
+                        )
                     }
                 }
             }

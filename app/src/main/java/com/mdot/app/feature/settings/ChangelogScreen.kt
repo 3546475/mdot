@@ -7,14 +7,18 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,6 +43,8 @@ import com.mdot.app.core.designsystem.component.JiabanTopBar
 import com.mdot.app.core.designsystem.component.SectionCard
 import com.mdot.app.core.designsystem.component.ShrinkFeedbackButton
 import com.mdot.app.core.navigation.contentBottomPadding
+import com.mdot.app.core.navigation.contentPaddingValues
+import com.mdot.app.core.update.ChangelogFailureKind
 import com.mdot.app.core.update.ChangelogRepository
 import com.mdot.app.domain.model.ChangelogEntry
 import com.mdot.app.domain.model.ChangelogGroup
@@ -67,7 +73,8 @@ class ChangelogViewModel @Inject constructor(
         /** [fromCache] = true 表示用的是本地缓存（网络失败或缓存仍新鲜） */
         data class Ready(val entries: List<ChangelogEntry>, val fromCache: Boolean) : UiState
 
-        data class Failed(val message: String) : UiState
+        /** 拉不到：按 [kind] 选文案（[message] 是原始原因，只记日志不显示） */
+        data class Failed(val kind: ChangelogFailureKind, val message: String) : UiState
     }
 
     private val _state = MutableStateFlow<UiState>(UiState.Loading)
@@ -83,7 +90,7 @@ class ChangelogViewModel @Inject constructor(
             _state.value = UiState.Loading
             _state.value = when (val r = repo.load()) {
                 is ChangelogRepository.LoadResult.Success -> UiState.Ready(r.entries, r.fromCache)
-                is ChangelogRepository.LoadResult.Failure -> UiState.Failed(r.message)
+                is ChangelogRepository.LoadResult.Failure -> UiState.Failed(r.kind, r.message)
             }
         }
     }
@@ -100,7 +107,12 @@ fun ChangelogScreen(
     vm: ChangelogViewModel = hiltViewModel(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize()) {
+    // edge to edge：横向（刘海 / 侧边导航栏）由根节点避让；纵向顶部交给 JiabanTopBar、底部交给内容区
+    Column(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+    ) {
         JiabanTopBar(title = stringResource(R.string.changelog_title), onBack = onBack)
         when (val s = state) {
             UiState.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -115,8 +127,8 @@ fun ChangelogScreen(
             ) {
                 EmptyState(
                     icon = painterResource(R.drawable.ic_ms_warning),
-                    title = stringResource(R.string.changelog_failed_title),
-                    hint = s.message,
+                    title = stringResource(failureTitleRes(s.kind)),
+                    hint = failureHintRes(s.kind)?.let { stringResource(it) },
                     actionText = stringResource(R.string.changelog_retry),
                     onAction = { vm.refresh() },
                 )
@@ -125,6 +137,7 @@ fun ChangelogScreen(
             is UiState.Ready -> ChangelogBody(
                 entries = s.entries,
                 fromCache = s.fromCache,
+                onRetry = { vm.refresh() },
                 modifier = Modifier.weight(1f),
             )
         }
@@ -136,6 +149,7 @@ fun ChangelogScreen(
 private fun ChangelogBody(
     entries: List<ChangelogEntry>,
     fromCache: Boolean,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (entries.isEmpty()) {
@@ -143,20 +157,21 @@ private fun ChangelogBody(
             EmptyState(
                 icon = painterResource(R.drawable.ic_ms_auto_awesome),
                 title = stringResource(R.string.changelog_empty_title),
-                hint = stringResource(R.string.changelog_empty_hint),
+                actionText = stringResource(R.string.changelog_retry),
+                onAction = onRetry,
             )
         }
         return
     }
+    // 底部避让放在 contentPadding 里（不是 viewport padding）⇒ 内容可滚到导航栏底下，末项仍可达
+    val bottomInset = contentPaddingValues(showBottomBar = false).calculateBottomPadding()
     LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .contentBottomPadding(showBottomBar = false),
+        modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
             start = Spacing.page,
             end = Spacing.page,
             top = Spacing.s,
-            bottom = Spacing.xl,
+            bottom = Spacing.xl + bottomInset,
         ),
     ) {
         if (fromCache) {
@@ -266,6 +281,7 @@ fun ChangelogGuideContent(
         Column(
             Modifier
                 .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
             // 顶部：标题 + 版本/日期
@@ -329,4 +345,18 @@ fun ChangelogGuideContent(
             }
         }
     }
+}
+
+/** 拉取失败标题：按原因分（找不到 / 连不上 / 其他），不把原始异常抛给用户 */
+private fun failureTitleRes(kind: ChangelogFailureKind): Int = when (kind) {
+    ChangelogFailureKind.NOT_FOUND -> R.string.changelog_failed_not_found_title
+    ChangelogFailureKind.OFFLINE -> R.string.changelog_failed_offline_title
+    ChangelogFailureKind.UNKNOWN -> R.string.changelog_failed_title
+}
+
+/** 拉取失败提示：只有用户能据此做点什么时才写（找不到 / 连不上需要解释，别的没有） */
+private fun failureHintRes(kind: ChangelogFailureKind): Int? = when (kind) {
+    ChangelogFailureKind.NOT_FOUND -> R.string.changelog_failed_not_found_hint
+    ChangelogFailureKind.OFFLINE -> R.string.changelog_failed_offline_hint
+    ChangelogFailureKind.UNKNOWN -> null
 }

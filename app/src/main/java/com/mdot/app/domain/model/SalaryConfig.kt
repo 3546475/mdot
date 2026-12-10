@@ -65,6 +65,11 @@ data class SalaryConfig(
     val housingFundBaseCents: Long = 0,
     /** 个税专项附加扣除：**月合计**（分）。由个税页的勾选项相加，也允许直接改 */
     val taxAdditionalDeductionCents: Long = 0,
+    /**
+     * 个税行是否按累计预扣法**自动计算**（v0.7.10 起，默认开启）。
+     * 关闭后个税行回到纯手填，引擎不再刷新它的金额。
+     */
+    val taxAutoEnabled: Boolean = true,
     /** 个税页勾选的专项附加扣除项 key（仅为回显；金额以 [taxAdditionalDeductionCents] 为准） */
     val taxDeductionItemKeys: Set<String> = emptySet(),
     /** 加班分段计价（时长阶梯 / 钟点时段）；缺省 FLAT，老配置/老备份自动兼容 */

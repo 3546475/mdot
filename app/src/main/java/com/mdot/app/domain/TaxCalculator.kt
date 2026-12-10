@@ -8,6 +8,8 @@ import java.math.RoundingMode
  *
  * 本期应预扣预缴税额 = (累计预扣预缴应纳税所得额 × 预扣率 − 速算扣除数) − 累计减免税额 − 累计已预扣预缴税额
  * 累计预扣预缴应纳税所得额 = 累计收入 − 累计免税收入 − 累计减除费用 − 累计专项扣除 − 累计专项附加扣除 − 累计其他扣除
+ * 本 App 的估算口径：累计收入（记月「应发」）− 累计扣款项目（事假/病假等）− 5000×月数
+ * − 累计社保公积金 − 累计专项附加扣除。
  * 累计减除费用 = 5000 元/月 × 当年截至本月的计税月份数
  *
  * ⚠️ 这是**估算**：各单位的专项扣除口径、年终奖计税方式、减免税额都可能不同，
@@ -39,7 +41,9 @@ object TaxCalculator {
     data class Input(
         /** 本年累计收入（1 月至本月） */
         val cumulativeIncomeCents: Long,
-        /** 本年累计专项扣除（社保 + 公积金个人部分） */
+        /** 本年累计扣款项目（1 月至本月；事假/病假等没挣到的钱，直接冲减应税收入） */
+        val cumulativeDeductionCents: Long = 0,
+        /** 本年累计专项扣除（社保 + 公积金个人部分；**不含**工会费等其他项目） */
         val cumulativeSpecialCents: Long,
         /** 本年累计专项附加扣除（月合计 × 月数） */
         val cumulativeAdditionalCents: Long,
@@ -64,6 +68,7 @@ object TaxCalculator {
         val months = input.months.coerceIn(1, 12)
         val taxable = (
             input.cumulativeIncomeCents -
+                input.cumulativeDeductionCents -
                 BASIC_DEDUCTION_MONTHLY_CENTS * months -
                 input.cumulativeSpecialCents -
                 input.cumulativeAdditionalCents

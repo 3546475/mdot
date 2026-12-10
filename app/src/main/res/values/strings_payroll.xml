@@ -33,7 +33,7 @@
     <string name="payroll_hourly_rate_label">时薪（元/小时）</string>
     <string name="payroll_std_title">周期标准工时</string>
     <string name="payroll_std_label">周期标准工时（小时）</string>
-    <string name="payroll_std_auto_hint">自动：本周期 %1$s 应出勤 %2$d 小时 · 法定 166.64 小时/月</string>
+    <string name="payroll_std_auto_hint">自动：%1$s 应出勤 %2$d 小时</string>
     <string name="payroll_std_manual_hint">已手动覆盖，清空即恢复自动</string>
     <string name="payroll_tier_overtime">超时</string>
     <string name="payroll_tier_statutory">法定</string>
@@ -47,12 +47,12 @@
     <string name="payroll_ot_pricing_off">未启用</string>
     <string name="payroll_ot_pricing_duration_summary">时长阶梯 · %1$d 段</string>
     <string name="payroll_ot_pricing_clock_summary">钟点时段 · %1$d 段</string>
-    <string name="payroll_ot_active_hint">实际加班费按下段规则计算，上方小时价为单档基准</string>
+    <string name="payroll_ot_active_hint">实际加班费按分段规则计算</string>
     <string name="payroll_ot_mode_title">计价方式</string>
     <string name="payroll_ot_mode_flat">单档</string>
     <string name="payroll_ot_mode_duration">时长阶梯</string>
     <string name="payroll_ot_mode_clock">钟点时段</string>
-    <string name="payroll_ot_mode_flat_hint">全部加班按上面的单档倍率或单价计算。</string>
+    <string name="payroll_ot_mode_flat_hint">全部加班按单档倍率或单价计算。</string>
     <string name="payroll_ot_mode_duration_hint">只看当天加班总时长：前一段时间一个价，超出后另一个价，不用填开始时间。</string>
     <string name="payroll_ot_mode_clock_hint">按固定钟点切分：例如 17:00–19:00 一个价，19:00 后另一个价；每条记录可改开始时间。</string>
     <string name="payroll_ot_unit_title">费率单位</string>
@@ -88,7 +88,7 @@
     <string name="payroll_ot_preview_flat">单档合计 %1$s 元</string>
     <string name="payroll_ot_preview_empty">输入时长后显示分段明细</string>
     <string name="payroll_ot_preview_segment">%1$s–%2$s · %3$s 小时 · %4$s 元</string>
-    <string name="payroll_ot_footer">分段金额逐段四舍五入到分后相加，可能与整段一次计算相差 1 分。</string>
+    <string name="payroll_ot_footer">各段金额先四舍五入到分再相加。</string>
     <string name="payroll_ot_issue_input">请填写有效的数字</string>
     <string name="payroll_ot_issue_no_tier">至少选择一个适用档位</string>
     <string name="payroll_ot_issue_duration_few">至少需要 2 段</string>

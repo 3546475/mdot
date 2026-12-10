@@ -41,6 +41,8 @@ import com.mdot.app.domain.model.PayGroup
 import com.mdot.app.domain.PayMonthDayBasis
 import com.mdot.app.domain.model.PayMonthItem
 import com.mdot.app.domain.model.PayMonthSource
+import com.mdot.app.domain.model.PayMonthTemplates
+import com.mdot.app.domain.model.isTaxRow
 import com.mdot.app.domain.util.Money
 import com.mdot.app.domain.util.TimeUtils
 import java.time.LocalDate
@@ -49,10 +51,13 @@ import java.time.LocalDate
 internal fun PayGroupCard(
     group: PayGroup,
     items: List<PayMonthItem>,
+    templates: PayMonthTemplates,
     collapsed: Boolean,
     onToggleCollapse: () -> Unit,
     onEdit: (PayMonthItem) -> Unit,
     onAdd: (() -> Unit)? = null,
+    /** 个税行副标题用：自动计算开关当前值（其余行不看） */
+    taxAutoEnabled: Boolean = true,
     extraAction: (@Composable () -> Unit)? = null,
 ) {
     val expanded = !collapsed
@@ -149,11 +154,20 @@ internal fun PayGroupCard(
                             .padding(vertical = Spacing.m),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            item.name,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                item.name,
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            if (templates.fixedAmountOf(group, item) > 0) {
+                                Spacer(Modifier.height(Spacing.xs))
+                                Text(
+                                    stringResource(R.string.paymonth_fixed_badge),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                )
+                            }
+                        }
                         Column(horizontalAlignment = Alignment.End) {
                             Text(
                                 // ⚠️ 0 不带负号（与分组小计、[SumCell] 同一口径）：否则空行显示 "-0"
@@ -165,7 +179,24 @@ internal fun PayGroupCard(
                             )
                             // 金额来源（docs/20 P0-3）：引擎算的与手填的分得出来；
                             // 有推导依据的（如「调休折现」）额外附上依据，自动值可解释
-                            item.source?.let { src ->
+                            val taxBadge = when {
+                                !item.isTaxRow(group) -> null
+                                !taxAutoEnabled -> stringResource(R.string.paymonth_source_tax_off)
+                                item.source == PayMonthSource.SYNCED ->
+                                    stringResource(R.string.paymonth_source_tax_auto)
+                                else -> null
+                            }
+                            if (taxBadge != null) {
+                                Spacer(Modifier.height(Spacing.xs))
+                                Text(
+                                    taxBadge,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    textAlign = TextAlign.End,
+                                )
+                            }
+                            // 自动态/关闭态已由 taxBadge 说明，不再叠一行「来自考勤」；手改态仍要显示原值
+                            if (taxBadge == null) item.source?.let { src ->
                                 Spacer(Modifier.height(Spacing.xs))
                                 val derivation = when {
                                     // 夜班联动行先说清楚口径，否则「3 天 × ¥50」看不出只数了夜班

@@ -8,6 +8,7 @@ import com.mdot.app.domain.model.PayMonthItem
 import com.mdot.app.domain.model.PayMonthRowTemplate
 import com.mdot.app.domain.model.PayMonthSheet
 import com.mdot.app.domain.model.PayMonthTemplates
+import com.mdot.app.domain.model.SalaryConfig
 import com.mdot.app.domain.model.replaceRows
 import com.mdot.app.domain.model.withTemplateRows
 import kotlinx.serialization.json.Json
@@ -150,6 +151,26 @@ class BackupPayMonthRoundTripTest {
         assertFalse(item.dayDeductLeave)
     }
 
+    // ---- 个税自动计算开关（v0.7.10）----
+
+    @Test
+    fun `个税开关 - 随备份往返不丢`() {
+        val dto = SettingsDto(salary = SalaryConfig(taxAutoEnabled = false))
+        val back = json.decodeFromString(
+            SettingsDto.serializer(),
+            json.encodeToString(SettingsDto.serializer(), dto),
+        )
+        assertFalse(back.salary.taxAutoEnabled)
+    }
+
+    @Test
+    fun `个税开关 - 旧包缺字段时默认为开`() {
+        // 旧包的 salary 里没有 taxAutoEnabled：自动计算是默认行为，不能因为升级就静默关掉
+        val legacy = """{"salary":{},"cycleAnchorDay":1,"workdays":["MONDAY"]}"""
+        val back = json.decodeFromString(SettingsDto.serializer(), legacy)
+        assertTrue(back.salary.taxAutoEnabled)
+    }
+
     // ---- 空包不覆盖（恢复语义）----
 
     @Test
@@ -166,5 +187,29 @@ class BackupPayMonthRoundTripTest {
     @Test
     fun `模板 - 空模板时新月份不受影响`() {
         assertEquals(PayMonthSheet.default(), PayMonthSheet.default().withTemplateRows(PayMonthTemplates()))
+    }
+
+    // ---- 每月固定（2026-12 用户反馈：公会费这类金额应每月都扣）----
+
+    @Test
+    fun `往返 - 每月固定规则不丢`() {
+        val base = PayMonthSheet.default()
+        val row = PayMonthItem(id = 1000L, name = "公会费", amountCents = 1_100)
+        val sheet = base.replaceRows(PayGroup.SUBSIDY, base.subsidy + row)
+        val tpl = PayMonthTemplates().of(sheet).withFixedRule(PayGroup.SUBSIDY, row, 1_100)
+        val dto = SettingsDto(payMonthTemplates = tpl)
+
+        val back = json.decodeFromString(
+            SettingsDto.serializer(),
+            json.encodeToString(SettingsDto.serializer(), dto),
+        )
+        assertEquals(1_100L, back.payMonthTemplates.rows.single { it.name == "公会费" }.fixedAmountCents)
+    }
+
+    @Test
+    fun `旧包兼容 - 模板缺固定金额字段时默认不固定`() {
+        val legacy = """{"group":"SUBSIDY","name":"公会费"}"""
+        val row = json.decodeFromString(PayMonthRowTemplate.serializer(), legacy)
+        assertEquals(0L, row.fixedAmountCents)
     }
 }

@@ -424,7 +424,8 @@ fun SiteSettlementPane(
                                         else ""
                                         Text(
                                             piece.date + " · " + (piece.itemName.ifEmpty { stringResource(R.string.site_piece_unnamed) }) +
-                                                " · " + qtyText + Money.yuanText(piece.unitPriceCents).replace(",", "") + "元",
+                                                " · " + qtyText + Money.yuanText(piece.unitPriceCents).replace(",", "") +
+                                                stringResource(R.string.site_yuan_unit),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )

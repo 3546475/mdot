@@ -44,7 +44,6 @@
     <string name="settings_privacy_title">隐私承诺</string>
     <string name="settings_privacy_body">不收集任何数据：无账号、无统计 SDK、无广告；记录只存在你手机上，备份只传到你自己的网盘</string>
     <string name="settings_oss_title">开源许可</string>
-    <string name="settings_oss_body">Jetpack Compose / Room / Hilt / OkHttp / kotlinx.serialization / SQLCipher (BSD)</string>
 
     <!-- 致谢名单（关于页，开源许可下方）。人名以 \@ 转义——string 资源中行首 @ 会被解析为资源引用。
          名单增删只改此处 string-array，UI 自适应换行 -->

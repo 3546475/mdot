@@ -1,7 +1,9 @@
 package com.mdot.app.feature.site
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mdot.app.R
 import com.mdot.app.core.datastore.SettingsDataSource
 import com.mdot.app.core.repository.SiteRepository
 import com.mdot.app.core.util.AppResult
@@ -15,6 +17,7 @@ import com.mdot.app.domain.model.SiteOtMode
 import com.mdot.app.domain.util.Money
 import com.mdot.app.feature.stats.buildSiteDetailRows
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -59,7 +62,8 @@ data class SiteRecordUiState(
     /** 包工/工量（Phase 2）：量价齐自动算钱，否则直填金额 */
     val pieceName: String = "",
     val pieceQuantityText: String = "",
-    val pieceUnit: String = "平方米",
+    /** 工量单位：默认值由 VM 从 strings 取（`site_unit_sq_meter`），不在数据类里写死中文 */
+    val pieceUnit: String = "",
     val piecePriceText: String = "",
     val pieceAmountText: String = "",
     val note: String = "",
@@ -104,9 +108,13 @@ data class SiteRecordUiState(
 class SiteRecordViewModel @Inject constructor(
     private val siteRepo: SiteRepository,
     private val settings: SettingsDataSource,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
-    private val _state = MutableStateFlow(SiteRecordUiState())
+    /** 工量单位默认值（选单里第一项「平方米」）——文案走 strings，不在代码里写死 */
+    private val defaultPieceUnit: String = context.getString(R.string.site_unit_sq_meter)
+
+    private val _state = MutableStateFlow(SiteRecordUiState(pieceUnit = defaultPieceUnit))
     val state: StateFlow<SiteRecordUiState> = _state.asStateFlow()
 
     /** 可选项目（当前项目选择器） */
@@ -159,6 +167,7 @@ class SiteRecordViewModel @Inject constructor(
                     SiteRecordUiState(
                     loading = false, date = date, projectId = pid,
                     projectName = project?.name.orEmpty(), project = project,
+                    pieceUnit = defaultPieceUnit,
                     // 编辑回显：已有出勤载入，否则默认 1 个工；按分钟数推断选中瓦片
                     dayStatus = existing?.let { SiteDayStatus.valueOf(it.dayStatus) } ?: SiteDayStatus.WORK,
                     workTile = when {

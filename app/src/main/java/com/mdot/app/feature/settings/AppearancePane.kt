@@ -223,17 +223,6 @@ fun AppearancePane(vm: AppearanceViewModel = hiltViewModel()) {
     }
 }
 
-private fun ThemeMode.labelRes(): Int = when (this) {
-    ThemeMode.LIGHT -> R.string.appearance_theme_light
-    ThemeMode.DARK -> R.string.appearance_theme_dark
-    ThemeMode.SYSTEM -> R.string.appearance_theme_system
-}
-
-private fun ThemeEngine.labelRes(): Int = when (this) {
-    ThemeEngine.MD3 -> R.string.appearance_engine_md3
-    ThemeEngine.MIUIX -> R.string.appearance_engine_miuix
-}
-
 /** 主题引擎药丸图标：调色盘（MD3 = Material 配色体系）/ squircle 圆角方（MIUIX = HyperOS 图标语言） */
 private fun ThemeEngine.iconRes(): Int = when (this) {
     ThemeEngine.MD3 -> R.drawable.ic_ms_palette

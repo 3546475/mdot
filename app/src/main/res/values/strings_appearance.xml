@@ -11,13 +11,14 @@
     <string name="appearance_theme_dark">深色</string>
     <string name="appearance_theme_system">跟随系统</string>
     <string name="appearance_palette_heading">配色方案</string>
+    <string name="appearance_palette_custom">自定义</string>
     <string name="appearance_dynamic_color">动态取色</string>
     <string name="appearance_dynamic_color_desc">跟随壁纸配色</string>
     <string name="appearance_sheet_backdrop_heading">弹层背景</string>
     <string name="appearance_sheet_backdrop_dim">压暗</string>
     <string name="appearance_sheet_backdrop_blur">模糊</string>
     <string name="appearance_sheet_backdrop_blur_scale">模糊缩小</string>
-    <string name="appearance_sheet_backdrop_no_blur">Android 11 及以下自动回退为压暗</string>
+    <string name="appearance_sheet_backdrop_no_blur">旧系统上自动压暗</string>
     <string name="appearance_calendar_heading">日历</string>
     <string name="appearance_hide_lunar">隐藏农历日期</string>
 
@@ -31,8 +32,8 @@
     <string name="appearance_liquid_glass">液态玻璃</string>
     <string name="appearance_side_action">按钮右置</string>
     <string name="appearance_fixed_width">固定长度</string>
-    <string name="appearance_options">More</string>
+    <string name="appearance_options">更多</string>
     <string name="appearance_drag_hint">长按拖动排序</string>
-    <string name="appearance_slots_home_fixed">首页固定显示，不在此列表；长按拖动排序</string>
+    <string name="appearance_slots_home_fixed">首页固定显示，不在此列表</string>
     <string name="appearance_preview">预览</string>
 </resources>

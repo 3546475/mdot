@@ -58,6 +58,7 @@ import com.mdot.app.core.designsystem.Radius
 import com.mdot.app.core.designsystem.Spacing
 import com.mdot.app.core.designsystem.component.InlineConfirmButton
 import com.mdot.app.core.designsystem.component.InlineConfirmPhase
+import com.mdot.app.core.designsystem.component.JiabanBadge
 import com.mdot.app.core.designsystem.component.JiabanTopBar
 import com.mdot.app.core.designsystem.component.MessageSnackbarHost
 import com.mdot.app.core.designsystem.component.SegmentBar
@@ -375,9 +376,20 @@ private fun AboutPane(
         SectionCard {
             SettingRow(
                 stringResource(R.string.changelog_title),
-                stringResource(R.string.changelog_entry_desc),
+                null,
                 painterResource(R.drawable.ic_ms_auto_awesome),
                 onClick = { onOpen(Routes.CHANGELOG) },
+            )
+        }
+        Spacer(Modifier.height(Spacing.m))
+        // 开源许可：可点进许可清单页（逐个组件 + 许可全文；SQLCipher 社区版要求在此显示署名与条款）
+        SectionCard {
+            SettingRow(
+                stringResource(R.string.settings_oss_title),
+                null,
+                painterResource(R.drawable.ic_ms_shield),
+                onClick = { onOpen(Routes.LICENSES) },
+                trailing = { JiabanBadge(stringResource(R.string.licenses_badge_own)) },
             )
         }
         Spacer(Modifier.height(Spacing.m))
@@ -387,18 +399,6 @@ private fun AboutPane(
                 Spacer(Modifier.height(Spacing.s))
                 Text(
                     stringResource(R.string.settings_privacy_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
-        Spacer(Modifier.height(Spacing.m))
-        SectionCard {
-            Column {
-                Text(stringResource(R.string.settings_oss_title), style = MaterialTheme.typography.titleSmall)
-                Spacer(Modifier.height(Spacing.s))
-                Text(
-                    stringResource(R.string.settings_oss_body),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

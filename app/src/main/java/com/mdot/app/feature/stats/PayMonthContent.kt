@@ -1,7 +1,9 @@
 package com.mdot.app.feature.stats
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +18,9 @@ import com.mdot.app.core.designsystem.component.InlineConfirmButton
 import com.mdot.app.core.designsystem.component.InlineConfirmStyle
 import com.mdot.app.core.designsystem.component.MessageSnackbarHost
 import com.mdot.app.core.designsystem.component.rememberMessageSnackbar
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,15 +36,19 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mdot.app.R
 import com.mdot.app.core.designsystem.AdaptiveSpecs
 import com.mdot.app.core.designsystem.Spacing
+import com.mdot.app.core.designsystem.jiabanFilterChipColors
 import com.mdot.app.core.designsystem.component.MonthPickDialog
 import com.mdot.app.core.designsystem.component.MonthStepper
+import com.mdot.app.domain.CycleCalculator
 import com.mdot.app.domain.PayrollCalculator
+import com.mdot.app.domain.StatsRangeKind
 import com.mdot.app.domain.model.InsuranceKind
 import com.mdot.app.domain.model.PayGroup
 import com.mdot.app.domain.model.PayMonthItem
 import com.mdot.app.domain.model.PayMonthSheet
 import com.mdot.app.domain.model.rowsOf
 import com.mdot.app.domain.model.insuranceKindOf
+import com.mdot.app.domain.model.isTaxRow
 import java.time.YearMonth
 
 /**
@@ -62,11 +71,16 @@ fun PayMonthContent(
     // 展示一律读**实时预览**单据（vm.displaySheet）：引擎行走当前考勤/薪资实时值、手改/手填行保留，
     // 随记随更新——与首页数据区「实发工资」同款推导（2026-09-28 用户要求，「同步本月考勤」按钮已移除）
     val sheet by vm.displaySheet.collectAsStateWithLifecycle()
+    val templates by vm.templates.collectAsStateWithLifecycle()
     val customPresets by vm.customPresets.collectAsStateWithLifecycle()
     val attendance by vm.attendance.collectAsStateWithLifecycle()
     val collapsedGroups by vm.collapsed.collectAsStateWithLifecycle()
     val prevSheet by vm.prevSheet.collectAsStateWithLifecycle()
     val salary by vm.salary.collectAsStateWithLifecycle()
+    val cycleView by vm.cycleView.collectAsStateWithLifecycle()
+    val period by vm.period.collectAsStateWithLifecycle()
+    // 税月 = 单据区间结束日所在月（周期单据可能是次月）；与引擎归集用同一个函数
+    val taxMonth = remember(month, period) { YearMonth.from(period.to) }
     var showRecon by remember { mutableStateOf(false) }
     var showMonthPicker by remember { mutableStateOf(false) }
     // 汇总卡 A/B（2026-09-23 用户要求对比）：点卡片头部在「完整 ⇄ 精简」间切；会话内保留
@@ -104,10 +118,16 @@ fun PayMonthContent(
             // ---- 月份导航（与明细页共用 MonthStepper：同功能必须同实现，禁止两页各画一套）----
             val isCurrentMonth = month == YearMonth.now()
             MonthStepper(
-                label = stringResource(R.string.paymonth_month, month.year, month.monthValue),
+                // 与统计/明细同款：区间直接写进胶囊（前缀 = 当前口径），不另起副标题行
+                label = statsRangeLabel(
+                    if (cycleView) StatsRangeKind.CYCLE else StatsRangeKind.MONTH,
+                    period,
+                ),
                 nextEnabled = true,
                 onPrev = vm::prevMonth,
                 onNext = vm::nextMonth,
+                // 口径开关（spec 003）不常驻：它是取数范围的开关，收在弹窗顶部，
+                // 与统计页「胶囊 = 唯一入口」同构；切换只影响未来未盖章的月份，历史单据不重算。
                 onOpenPicker = { showMonthPicker = true },
                 onBackToCurrent = if (isCurrentMonth) null else vm::goToCurrentMonth,
                 modifier = Modifier.fillMaxWidth(),
@@ -143,6 +163,7 @@ fun PayMonthContent(
             Spacer(Modifier.height(Spacing.m))
             PayGroupCard(
                 PayGroup.BASIC, sheet.basic,
+                templates = templates,
                 collapsed = PayGroup.BASIC.name in collapsedGroups,
                 onToggleCollapse = { vm.toggleCollapsed(PayGroup.BASIC) },
                 onEdit = { editing = PayGroup.BASIC to it },
@@ -151,6 +172,7 @@ fun PayMonthContent(
             Spacer(Modifier.height(Spacing.m))
             PayGroupCard(
                 PayGroup.SUBSIDY, sheet.subsidy,
+                templates = templates,
                 collapsed = PayGroup.SUBSIDY.name in collapsedGroups,
                 onToggleCollapse = { vm.toggleCollapsed(PayGroup.SUBSIDY) },
                 onEdit = { editing = PayGroup.SUBSIDY to it },
@@ -159,6 +181,7 @@ fun PayMonthContent(
             Spacer(Modifier.height(Spacing.m))
             PayGroupCard(
                 PayGroup.DEDUCTION, sheet.deduction,
+                templates = templates,
                 collapsed = PayGroup.DEDUCTION.name in collapsedGroups,
                 onToggleCollapse = { vm.toggleCollapsed(PayGroup.DEDUCTION) },
                 onEdit = { editing = PayGroup.DEDUCTION to it },
@@ -167,16 +190,13 @@ fun PayMonthContent(
             Spacer(Modifier.height(Spacing.m))
             PayGroupCard(
                 PayGroup.OTHER, sheet.other,
+                templates = templates,
                 collapsed = PayGroup.OTHER.name in collapsedGroups,
                 onToggleCollapse = { vm.toggleCollapsed(PayGroup.OTHER) },
-                // 「个人所得税」行 → 独立个税估算页（docs/20 P3-5）
-                onEdit = { item ->
-                    // ⚠️ 行 id 只在**组内**唯一，故叠上 builtin 判定（用户行永不是 builtin）——
-                    // 只看 id 会被用户行撞上（同下方 insurance 判定，2026-09-27 用户报的 bug）
-                    if (item.builtin && item.id == PayMonthSheet.TAX_ROW_ID) onOpenTax()
-                    else editing = PayGroup.OTHER to item
-                },
+                // 「个人所得税」行是引擎行（v0.7.10）：点行 → 自己的弹窗（开关 + 明细入口），不再直达个税页
+                onEdit = { item -> editing = PayGroup.OTHER to item },
                 onAdd = { adding = PayGroup.OTHER },
+                taxAutoEnabled = salary.taxAutoEnabled,
             )
             Spacer(Modifier.height(Spacing.l))
         }
@@ -205,7 +225,20 @@ fun PayMonthContent(
         }
         EditItemDialog(
             item = item,
+            fixedAmountCents = templates.fixedAmountOf(group, item),
             insurance = insurance,
+            // 个税行：开关状态来自配置；其余行传 null（不渲染该块）
+            taxAuto = if (item.isTaxRow(group)) salary.taxAutoEnabled else null,
+            onTaxAutoChange = vm::setTaxAutoEnabled,
+            onOpenTaxDetail = if (item.isTaxRow(group)) onOpenTax else null,
+            // 周期单据的税月可能是次月（12/26–1/25 ⇒ 2027-01），在弹窗里明说归属
+            taxMonthLabel = if (item.isTaxRow(group)) {
+                stringResource(
+                    R.string.paymonth_month,
+                    taxMonth.year,
+                    taxMonth.monthValue,
+                )
+            } else null,
             insurancePreview = { bp, base ->
                 // 走引擎口径（硬规则 12）；只改动本行对应的那一项，其余沿用当前设定
                 val cfg = if (insurance?.social == true) {
@@ -216,9 +249,9 @@ fun PayMonthContent(
                 if (insurance?.social == true) PayrollCalculator.socialInsuranceCents(cfg)
                 else PayrollCalculator.housingFundCents(cfg)
             },
-            onSave = { updated, rateBp, baseCents ->
+            onSave = { updated, rateBp, baseCents, fixedRuleCents ->
                 if (insurance != null) vm.saveInsurance(group, updated, insurance.social, rateBp, baseCents)
-                else vm.saveItem(group, updated)
+                else vm.saveItem(group, updated, fixedRuleCents)
                 editing = null
             },
             onDelete = {
@@ -232,6 +265,23 @@ fun PayMonthContent(
         MonthPickDialog(
             title = stringResource(R.string.paymonth_picker_title),
             selected = month,
+            // 口径与月份同处一个弹窗（统计页区间弹窗同构）：切口径不关闭弹窗，点月份才生效并关闭
+            header = {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    FilterChip(
+                        colors = jiabanFilterChipColors(),
+                        selected = !cycleView,
+                        onClick = { vm.setCycleView(false) },
+                        label = { Text(stringResource(R.string.paymonth_dim_month)) },
+                    )
+                    FilterChip(
+                        colors = jiabanFilterChipColors(),
+                        selected = cycleView,
+                        onClick = { vm.setCycleView(true) },
+                        label = { Text(stringResource(R.string.paymonth_dim_cycle)) },
+                    )
+                }
+            },
             onPick = { vm.goToMonth(it); showMonthPicker = false },
             onDismiss = { showMonthPicker = false },
         )

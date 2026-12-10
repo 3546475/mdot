@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  第三方许可清单（关于页「开源许可」→ 许可页）。
+
+  字段顺序：展示名|版本|坐标|许可ID|版权方（用 | 分隔，由 core/licenses/ThirdPartyLicenses.kt 解析，
+  字段缺失直接报错，不做兜底）。
+
+  ⚠️ 清单必须覆盖 app/build.gradle.kts 的全部 implementation 依赖（直接依赖），
+     守门单测：app/src/test/java/com/mdot/app/core/licenses/ThirdPartyLicensesTest.kt
+     ——加新依赖却不补本清单，单测会失败。
+
+  许可全文：res/raw/license_apache_2_0.txt / license_mit.txt / license_sqlcipher_ce.txt
+-->
+<resources>
+    <string name="licenses_page_title">第三方许可</string>
+    <string name="licenses_badge_own">Apache-2.0</string>
+    <string name="licenses_license_apache">Apache License 2.0</string>
+    <string name="licenses_license_mit">MIT License</string>
+    <string name="licenses_license_sqlcipher">SQLCipher Community Edition License（BSD 风格）</string>
+    <string name="licenses_view_text">查看完整文本</string>
+    <string name="licenses_components_count">%1$d 个组件</string>
+    <string name="licenses_holder">版权：%1$s</string>
+    <string name="licenses_holder_apache">各组件作者</string>
+    <string name="licenses_holder_mit">Jordon de Hoog</string>
+    <string name="licenses_holder_sqlcipher">ZETETIC, LLC</string>
+    <string name="licenses_sqlcipher_note">社区版要求在应用内展示条款全文</string>
+
+    <string-array name="licenses_components">
+        <item>Android-Image-Cropper（uCrop）|4.7.0|com.vanniktech:android-image-cropper|APACHE_2_0|Vannik Tech GmbH</item>
+        <item>AndroidX Activity|1.9.3|androidx.activity:activity|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Activity Compose|1.9.3|androidx.activity:activity-compose|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Activity KTX|1.9.3|androidx.activity:activity-ktx|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Annotation|1.9.1|androidx.annotation:annotation-jvm|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Annotation Experimental|1.4.1|androidx.annotation:annotation-experimental|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Appcompat|1.7.0|androidx.appcompat:appcompat|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Appcompat Resources|1.7.0|androidx.appcompat:appcompat-resources|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Autofill|1.0.0|androidx.autofill:autofill|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Collection|1.5.0|androidx.collection:collection-jvm|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Collection KTX|1.5.0|androidx.collection:collection-ktx|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose Animation|1.12.0|androidx.compose.animation:animation-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose Animation Core|1.12.0|androidx.compose.animation:animation-core-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose Foundation|1.12.0|androidx.compose.foundation:foundation-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose Foundation Layout|1.12.0|androidx.compose.foundation:foundation-layout-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose Material Ripple|1.12.0-alpha03|androidx.compose.material:material-ripple-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose Material3|1.5.0-alpha22|androidx.compose.material3:material3-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose Material3 Window Size Class|1.5.0-alpha22|androidx.compose.material3:material3-window-size-class-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose Runtime|1.12.0|androidx.compose.runtime:runtime-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose Runtime Annotation|1.12.0|androidx.compose.runtime:runtime-annotation-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose Runtime Retain|1.12.0|androidx.compose.runtime:runtime-retain-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose Runtime Saveable|1.12.0|androidx.compose.runtime:runtime-saveable-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose UI|1.12.0|androidx.compose.ui:ui-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose UI Geometry|1.12.0|androidx.compose.ui:ui-geometry-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose UI Graphics|1.12.0|androidx.compose.ui:ui-graphics-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose UI Text|1.12.0|androidx.compose.ui:ui-text-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose UI Tooling Preview|1.12.0|androidx.compose.ui:ui-tooling-preview-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose UI Unit|1.12.0|androidx.compose.ui:ui-unit-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Compose UI Util|1.12.0|androidx.compose.ui:ui-util-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Concurrent Futures|1.1.0|androidx.concurrent:concurrent-futures|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Core|1.16.0|androidx.core:core|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Core Common|2.2.0|androidx.arch.core:core-common|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Core KTX|1.16.0|androidx.core:core-ktx|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Core Runtime|2.2.0|androidx.arch.core:core-runtime|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Core Viewtree|1.0.0|androidx.core:core-viewtree|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Cursoradapter|1.0.0|androidx.cursoradapter:cursoradapter|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Customview|1.0.0|androidx.customview:customview|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Customview Poolingcontainer|1.0.0|androidx.customview:customview-poolingcontainer|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Datastore|1.1.1|androidx.datastore:datastore-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Datastore Core|1.1.1|androidx.datastore:datastore-core-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Datastore Core Okio|1.1.1|androidx.datastore:datastore-core-okio-jvm|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Datastore Preferences|1.1.1|androidx.datastore:datastore-preferences-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Datastore Preferences Core|1.1.1|androidx.datastore:datastore-preferences-core-jvm|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Drawerlayout|1.0.0|androidx.drawerlayout:drawerlayout|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Emoji2|1.4.0|androidx.emoji2:emoji2|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Emoji2 Views Helper|1.4.0|androidx.emoji2:emoji2-views-helper|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Exifinterface|1.3.7|androidx.exifinterface:exifinterface|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Fragment|1.5.4|androidx.fragment:fragment|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Graphics Path|1.0.1|androidx.graphics:graphics-path|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Graphics Shapes|1.0.1|androidx.graphics:graphics-shapes-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Hilt Navigation|1.2.0|androidx.hilt:hilt-navigation|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Hilt Navigation Compose|1.2.0|androidx.hilt:hilt-navigation-compose|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Interpolator|1.0.0|androidx.interpolator:interpolator|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Common|2.11.0|androidx.lifecycle:lifecycle-common-jvm|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Common Java8|2.11.0|androidx.lifecycle:lifecycle-common-java8|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Livedata|2.11.0|androidx.lifecycle:lifecycle-livedata|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Livedata Core|2.11.0|androidx.lifecycle:lifecycle-livedata-core|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Livedata Core KTX|2.11.0|androidx.lifecycle:lifecycle-livedata-core-ktx|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Process|2.11.0|androidx.lifecycle:lifecycle-process|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Runtime|2.11.0|androidx.lifecycle:lifecycle-runtime-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Runtime Compose|2.11.0|androidx.lifecycle:lifecycle-runtime-compose-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Runtime KTX|2.11.0|androidx.lifecycle:lifecycle-runtime-ktx-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Viewmodel|2.11.0|androidx.lifecycle:lifecycle-viewmodel|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Viewmodel Compose|2.11.0|androidx.lifecycle:lifecycle-viewmodel-compose-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Viewmodel KTX|2.11.0|androidx.lifecycle:lifecycle-viewmodel-ktx|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Lifecycle Viewmodel Savedstate|2.11.0|androidx.lifecycle:lifecycle-viewmodel-savedstate-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Loader|1.0.0|androidx.loader:loader|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Navigation Common|2.8.5|androidx.navigation:navigation-common|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Navigation Common KTX|2.8.5|androidx.navigation:navigation-common-ktx|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Navigation Compose|2.8.5|androidx.navigation:navigation-compose|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Navigation Runtime|2.8.5|androidx.navigation:navigation-runtime|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Navigation Runtime KTX|2.8.5|androidx.navigation:navigation-runtime-ktx|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Navigationevent|1.1.2|androidx.navigationevent:navigationevent-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Navigationevent Compose|1.1.2|androidx.navigationevent:navigationevent-compose-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Profileinstaller|1.4.0|androidx.profileinstaller:profileinstaller|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Resourceinspection Annotation|1.0.1|androidx.resourceinspection:resourceinspection-annotation|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Room Common|2.7.2|androidx.room:room-common-jvm|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Room KTX|2.7.2|androidx.room:room-ktx|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Room Runtime|2.7.2|androidx.room:room-runtime-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Savedstate|1.4.0|androidx.savedstate:savedstate-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Savedstate Compose|1.4.0|androidx.savedstate:savedstate-compose-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Savedstate KTX|1.4.0|androidx.savedstate:savedstate-ktx|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Sqlite|2.6.2|androidx.sqlite:sqlite-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Sqlite Framework|2.6.2|androidx.sqlite:sqlite-framework-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Startup Runtime|1.1.1|androidx.startup:startup-runtime|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Tracing|1.2.0|androidx.tracing:tracing|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Vectordrawable|1.1.0|androidx.vectordrawable:vectordrawable|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Vectordrawable Animated|1.1.0|androidx.vectordrawable:vectordrawable-animated|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Versionedparcelable|1.1.1|androidx.versionedparcelable:versionedparcelable|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Viewbinding|8.5.2|androidx.databinding:viewbinding|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Viewpager|1.0.0|androidx.viewpager:viewpager|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Window|1.5.0|androidx.window:window|APACHE_2_0|The Android Open Source Project</item>
+        <item>AndroidX Window Core|1.5.0|androidx.window:window-core-android|APACHE_2_0|The Android Open Source Project</item>
+        <item>Backdrop（液态玻璃）|2.0.1|io.github.kyant0:backdrop-android|APACHE_2_0|Kyant0</item>
+        <item>Dagger|2.60.1|com.google.dagger:dagger|APACHE_2_0|Google LLC</item>
+        <item>Dagger Lint Aar|2.60.1|com.google.dagger:dagger-lint-aar|APACHE_2_0|Google LLC</item>
+        <item>Guava ListenableFuture|1.0|com.google.guava:listenablefuture|APACHE_2_0|Google LLC</item>
+        <item>Hilt Android|2.60.1|com.google.dagger:hilt-android|APACHE_2_0|Google LLC</item>
+        <item>Hilt Core|2.60.1|com.google.dagger:hilt-core|APACHE_2_0|Google LLC</item>
+        <item>jakarta.inject|2.0.1|jakarta.inject:jakarta.inject-api|APACHE_2_0|The Eclipse Foundation / Google LLC</item>
+        <item>javax.inject|1|javax.inject:javax.inject|APACHE_2_0|The Eclipse Foundation / Google LLC</item>
+        <item>JetBrains AndroidX Lifecycle Common|2.11.0|org.jetbrains.androidx.lifecycle:lifecycle-common-jvm|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains AndroidX Lifecycle Runtime|2.11.0|org.jetbrains.androidx.lifecycle:lifecycle-runtime-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains AndroidX Lifecycle Runtime Compose|2.11.0|org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains AndroidX Lifecycle Viewmodel|2.11.0|org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains AndroidX Lifecycle Viewmodel Compose|2.11.0|org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains AndroidX Lifecycle Viewmodel Savedstate|2.11.0|org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-savedstate-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose Animation|1.12.0|org.jetbrains.compose.animation:animation-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose Animation Core|1.12.0|org.jetbrains.compose.animation:animation-core-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose Foundation|1.12.0|org.jetbrains.compose.foundation:foundation-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose Foundation Layout|1.12.0|org.jetbrains.compose.foundation:foundation-layout-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose Material3 Window Size Class|1.12.0-alpha03|org.jetbrains.compose.material3:material3-window-size-class-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose Runtime|1.12.0|org.jetbrains.compose.runtime:runtime-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose Runtime Saveable|1.12.0|org.jetbrains.compose.runtime:runtime-saveable-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose UI|1.12.0|org.jetbrains.compose.ui:ui-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose UI Geometry|1.12.0|org.jetbrains.compose.ui:ui-geometry-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose UI Graphics|1.12.0|org.jetbrains.compose.ui:ui-graphics-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose UI Text|1.12.0|org.jetbrains.compose.ui:ui-text-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose UI Unit|1.12.0|org.jetbrains.compose.ui:ui-unit-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains Compose UI Util|1.12.0|org.jetbrains.compose.ui:ui-util-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JetBrains 注解|26.1.0|org.jetbrains:annotations|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>JSpecify 注解|1.0.0|org.jspecify:jspecify|APACHE_2_0|Google LLC</item>
+        <item>JSR-305 注解|3.0.2|com.google.code.findbugs:jsr305|APACHE_2_0|The FindBugs Project</item>
+        <item>Kotlin Android Extensions 运行时|2.0.0|org.jetbrains.kotlin:kotlin-android-extensions-runtime|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>Kotlin Parcelize 运行时|2.0.0|org.jetbrains.kotlin:kotlin-parcelize-runtime|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>Kotlin Stdlib Jdk7|1.9.10|org.jetbrains.kotlin:kotlin-stdlib-jdk7|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>Kotlin Stdlib Jdk8|1.9.10|org.jetbrains.kotlin:kotlin-stdlib-jdk8|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>Kotlin 标准库|2.4.20|org.jetbrains.kotlin:kotlin-stdlib|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>kotlinx.collections-immutable|0.5.1|org.jetbrains.kotlinx:kotlinx-collections-immutable-jvm|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>kotlinx.coroutines|1.9.0|org.jetbrains.kotlinx:kotlinx-coroutines-android|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>kotlinx.coroutines-core|1.9.0|org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>kotlinx.serialization-core|1.11.0|org.jetbrains.kotlinx:kotlinx-serialization-core-jvm|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>kotlinx.serialization-json|1.11.0|org.jetbrains.kotlinx:kotlinx-serialization-json-jvm|APACHE_2_0|JetBrains s.r.o.</item>
+        <item>Material Icons Rounded（图标素材）||res/drawable/ic_ms_*.xml|APACHE_2_0|Google LLC</item>
+        <item>MIUIX Blur|0.9.4|top.yukonga.miuix.kmp:miuix-blur-android|APACHE_2_0|Compose MIUIX contributors</item>
+        <item>MIUIX Core|0.9.4|top.yukonga.miuix.kmp:miuix-core-android|APACHE_2_0|Compose MIUIX contributors</item>
+        <item>MIUIX Icons|0.9.4|top.yukonga.miuix.kmp:miuix-icons-android|APACHE_2_0|Compose MIUIX contributors</item>
+        <item>MIUIX Nav|0.9.4|top.yukonga.miuix.kmp:miuix-nav-android|APACHE_2_0|Compose MIUIX contributors</item>
+        <item>MIUIX Preference|0.9.4|top.yukonga.miuix.kmp:miuix-preference-android|APACHE_2_0|Compose MIUIX contributors</item>
+        <item>MIUIX Shader|0.9.4|top.yukonga.miuix.kmp:miuix-shader-android|APACHE_2_0|Compose MIUIX contributors</item>
+        <item>MIUIX Squircle|0.9.4|top.yukonga.miuix.kmp:miuix-squircle-android|APACHE_2_0|Compose MIUIX contributors</item>
+        <item>MIUIX UI|0.9.4|top.yukonga.miuix.kmp:miuix-ui-android|APACHE_2_0|Compose MIUIX contributors</item>
+        <item>OkHttp|4.12.0|com.squareup.okhttp3:okhttp|APACHE_2_0|Square, Inc.</item>
+        <item>Okio|3.6.0|com.squareup.okio:okio-jvm|APACHE_2_0|Square, Inc.</item>
+        <item>Poko Annotations|0.23.1|dev.drewhamilton.poko:poko-annotations-jvm|APACHE_2_0|Drew Hamilton</item>
+        <item>Shapes|1.2.1|io.github.kyant0:shapes-android|APACHE_2_0|Kyant0</item>
+        <item>Material Color Utilities|5.0.1|com.materialkolor:material-color-utilities-android|MIT|Jordon de Hoog</item>
+        <item>SQLCipher（社区版）|4.16.0|net.zetetic:sqlcipher-android|SQLCIPHER_CE|ZETETIC, LLC</item>
+    </string-array>
+</resources>

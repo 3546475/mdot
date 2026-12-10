@@ -13,12 +13,16 @@ import com.mdot.app.domain.CycleCalculator
 import com.mdot.app.domain.InsuranceFill
 import com.mdot.app.domain.PayrollCalculator
 import com.mdot.app.domain.livePreviewSheet
+import com.mdot.app.domain.periodOr
+import com.mdot.app.domain.taxContextFor
+import com.mdot.app.domain.taxMonthFor
 import com.mdot.app.domain.model.BottomBarConfig
 import com.mdot.app.domain.model.HomeCardContents
 import com.mdot.app.domain.model.HomeCardsConfig
 import com.mdot.app.domain.model.PayMonthSheet
 import com.mdot.app.domain.model.SalaryConfig
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -26,6 +30,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
+import java.time.YearMonth
 import javax.inject.Inject
 
 data class HomeUiState(
@@ -77,15 +82,38 @@ class HomeViewModel @Inject constructor(
 
     private val today: LocalDate = LocalDate.now()
 
+    /**
+     * 本月记月上下文（spec 003）：展示的月份 + 单据自带区间 + 单据。
+     *
+     * 展示月份在周期口径下取「含今天那一期的起始月」（[CycleCalculator.cycleStartMonth]），
+     * 与日历页 `clampDisplayMonth` 同一口径；自然月就是今天所在月。
+     */
+    private data class MonthCtx(
+        val month: YearMonth,
+        val range: CycleCalculator.Period,
+        val sheet: PayMonthSheet?,
+    )
+
+    private val monthCtx: Flow<MonthCtx> =
+        settings.cycleAnchorDayFlow.flatMapLatest { anchor ->
+            settings.payMonthCycleViewFlow.flatMapLatest { byCycle ->
+                val displayMonth = displayMonthOf(today, anchor, byCycle)
+                val derived = CycleCalculator.calendarRange(displayMonth, anchor, byCycle)
+                settings.payMonthFlow(displayMonth.toString()).map { sheet ->
+                    val range = sheet?.periodOr(derived) ?: derived
+                    MonthCtx(displayMonth, range, sheet)
+                }
+            }
+        }
+
     val uiState: StateFlow<HomeUiState> = combine(
         settings.cycleAnchorDayFlow.flatMapLatest { anchor ->
             val period = CycleCalculator.periodContaining(today, anchor)
             recordRepo.observeRange(period.from, period.to).map { period to it }
         },
-        recordRepo.observeRange(
-            CycleCalculator.naturalMonth(today.toYearMonth()).from,
-            CycleCalculator.naturalMonth(today.toYearMonth()).to,
-        ),
+        monthCtx.flatMapLatest { ctx ->
+            recordRepo.observeRange(ctx.range.from, ctx.range.to).map { ctx to it }
+        },
         settings.salaryFlow,
         settings.workdaysFlow,
         combine(
@@ -95,9 +123,10 @@ class HomeViewModel @Inject constructor(
                 recordRepo.observeCompBalance(),
                 settings.homeCardsFlow,
                 // 记月单据（数据区可选「实发工资」时用；硬规则 12：只取 domain getter，UI 不另算）
-                settings.payMonthFlow(today.toYearMonth().toString()),
-            ) { bar, bal, homeCards, payMonth ->
-                HomeSettingsExtra(bar, bal, homeCards, payMonth)
+                // 当年已存盘记月（个税累计口径用；按税月归集，见 domain/PayMonthSync.kt 的 taxContextFor）
+                settings.allPayMonthsFlow,
+            ) { bar, bal, homeCards, yearMonths ->
+                HomeSettingsExtra(bar, bal, homeCards, yearMonths)
             },
             // 云端恢复导入等大规模替换后 bump → 强制本页全量重算
             dataRevision.version,
@@ -106,10 +135,11 @@ class HomeViewModel @Inject constructor(
             _: Int ->
             sync to extra2
         },
-    ) { cycle, monthRecords, salary, workdays, extra ->
+    ) { cycle, monthPair, salary, workdays, extra ->
         val (sync, extra0) = extra
-        val (bar, compBalance, homeCards, payMonth) = extra0
+        val (bar, compBalance, homeCards, yearMonths) = extra0
         val (period, cycleRecords) = cycle
+        val (monthCtxNow, monthRecords) = monthPair
         val tierOf: (LocalDate) -> com.mdot.app.domain.model.RateTier =
             { date -> holidayRepo.tierFor(date, workdays) }
         val isComprehensive = salary.workSystem == com.mdot.app.domain.model.WorkSystem.COMPREHENSIVE
@@ -131,10 +161,7 @@ class HomeViewModel @Inject constructor(
         val monthOut = PayrollCalculator.summarize(
             PayrollCalculator.Input(
                 salary, monthRecords.map { it.toCalcLite() }, tierOf = tierOf,
-                standardMinutes = autoStandard(
-                    CycleCalculator.naturalMonth(today.toYearMonth()).from,
-                    CycleCalculator.naturalMonth(today.toYearMonth()).to,
-                ),
+                standardMinutes = autoStandard(monthCtxNow.range.from, monthCtxNow.range.to),
             )
         )
         val showMoney = when (salary.mode) {
@@ -150,8 +177,9 @@ class HomeViewModel @Inject constructor(
         // 手改行保留手改值——首页随记随更新，不再等记月页手动同步（2026-09-28 用户要求）。
         // 工地制度无 PayrollCalculator 引擎值（记月页同样隐藏同步按钮），保持存盘单据原值。
         val isSite = salary.workSystem == com.mdot.app.domain.model.WorkSystem.SITE
-        val sheetBase = payMonth ?: PayMonthSheet.default()
-        val monthPeriod = CycleCalculator.naturalMonth(today.toYearMonth())
+        val sheetBase = monthCtxNow.sheet ?: PayMonthSheet.default()
+        // 记账区间（spec 003）：单据自带区间优先，否则按当前口径推导——与记月页同一个函数
+        val monthPeriod = monthCtxNow.range
         // 天数计数与记月页**同一处推导**（domain/PayMonthDaily.counts）：各写一套必然漂移，
         // 首页 hero 的实发就会与记月页汇总卡对不上账
         val monthDayCounts = run {
@@ -178,6 +206,11 @@ class HomeViewModel @Inject constructor(
             compMinutes = PayrollCalculator.compFromOtMinutes(monthOut),
             insurance = InsuranceFill.of(salary),
             dayCounts = monthDayCounts,
+            tax = com.mdot.app.domain.taxContextFor(
+                taxMonthFor(monthCtxNow.month, monthCtxNow.sheet, monthCtxNow.range),
+                yearMonths,
+                salary,
+            ),
         )
         val cards = homeCards.enabledCards
         HomeUiState(
@@ -297,12 +330,17 @@ class HomeViewModel @Inject constructor(
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SiteHomeUi())
 }
 
-/** 首页设置态合集（bottomBar / 调休余额 / 首页卡片配置 / 记月单据）；单独成类以免 combine 层级越嵌越深 */
+/** 首页记月展示的月份（spec 003）：自然月口径 = 今天所在月；周期口径 = 含今天那一期的**起始月** */
+internal fun displayMonthOf(today: LocalDate, anchorDay: Int, byCycle: Boolean): YearMonth =
+    if (byCycle) CycleCalculator.cycleStartMonth(today, anchorDay) else YearMonth.from(today)
+
+/** 首页设置态合集（bottomBar / 调休余额 / 首页卡片配置 / 全部记月单据）；单独成类以免 combine 层级越嵌越深 */
 private data class HomeSettingsExtra(
     val bar: BottomBarConfig,
     val compBalance: Int,
     val homeCards: HomeCardsConfig,
-    val payMonth: com.mdot.app.domain.model.PayMonthSheet?,
+    /** 全部存盘记月单据（键 `yyyy-MM`；个税按税月归集用，见 domain/PayMonthSync.kt 的 taxContextFor） */
+    val yearMonths: Map<String, com.mdot.app.domain.model.PayMonthSheet> = emptyMap(),
 )
 
 /** 工地记工首页数据（12 文档 F-S6；独立通道，SiteHomeUi 空实例=非 SITE 制度） */

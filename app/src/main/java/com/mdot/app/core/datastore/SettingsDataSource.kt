@@ -48,11 +48,30 @@ class SettingsDataSource @Inject constructor(
     //      读取侧统一 `withBuiltinRows()`：补上老单子缺的出厂固定行（如「全勤奖」），
     //      记月页 / 导出 / 个税页三个读取点自动一致 ----
     fun payMonthFlow(monthKey: String): Flow<PayMonthSheet?> =
-        dataStore.data.map { prefs ->
-            prefs[stringPreferencesKey("paymonth_$monthKey")]?.let { text ->
-                runCatching { json.decodeFromString<PayMonthSheet>(text) }.getOrNull()
-            }?.withBuiltinRows()
-        }
+        dataStore.data.map { prefs -> decodeSheet(prefs[stringPreferencesKey("paymonth_$monthKey")]) }
+
+    /** 统一解码入口：缺省 / 解密失败 / 解析失败 ⇒ null，再由调用方决定底稿 */
+    private fun decodeSheet(text: String?): PayMonthSheet? =
+        text?.let { runCatching { json.decodeFromString<PayMonthSheet>(it) }.getOrNull() }?.withBuiltinRows()
+
+    /**
+     * 记月记账口径（spec 003-记月记账口径）：**false = 自然月（出厂默认）**，true = 按考勤周期。
+     *
+     * 与日历页的 [calendarCycleViewFlow] **分开**：月历怎么展示、记月怎么记账是两件事。
+     * 键名不带 `paymonth_` 前缀：`replaceAllPayMonths` 会扫掉所有 `paymonth_*` 键（备份语义），
+     * 口径开关不属于单据数据，不该被恢复流程抹掉。
+     */
+    val payMonthCycleViewFlow: Flow<Boolean> = dataStore.data.map { it[PAY_MONTH_CYCLE_VIEW] ?: false }
+
+    suspend fun setPayMonthCycleView(value: Boolean) =
+        dataStore.edit { it[PAY_MONTH_CYCLE_VIEW] = value }
+
+    private val PAY_MONTH_CYCLE_VIEW = booleanPreferencesKey("pay_month_cycle_view")
+    private val PAY_MONTH_COLLAPSED = stringSetPreferencesKey("paymonth_collapsed")
+
+    /** 行模板键（v0.7.8.4） */
+    private val PAY_MONTH_TEMPLATES = stringPreferencesKey("paymonth_templates")
+    private val PAY_MONTH_CUSTOM_PRESETS = stringPreferencesKey("paymonth_custom_presets")
 
     suspend fun setPayMonth(monthKey: String, sheet: PayMonthSheet) =
         dataStore.edit { it[stringPreferencesKey("paymonth_$monthKey")] = json.encodeToString(sheet) }
@@ -105,9 +124,8 @@ class SettingsDataSource @Inject constructor(
     fun payMonthsFlow(year: Int): Flow<Map<Int, PayMonthSheet>> = dataStore.data.map { prefs ->
         buildMap {
             for (m in 1..12) {
-                prefs[stringPreferencesKey("paymonth_$year-${m.toString().padStart(2, '0')}")]?.let { text ->
-                    runCatching { json.decodeFromString<PayMonthSheet>(text) }.getOrNull()?.withBuiltinRows()?.let { put(m, it) }
-                }
+                decodeSheet(prefs[stringPreferencesKey("paymonth_$year-${m.toString().padStart(2, '0')}")])
+                    ?.let { put(m, it) }
             }
         }
     }
@@ -125,7 +143,20 @@ class SettingsDataSource @Inject constructor(
                 if (k.name.startsWith("paymonth_") && k.name != PAY_MONTH_COLLAPSED.name &&
                     k.name != PAY_MONTH_TEMPLATES.name && v is String
                 ) {
-                    runCatching { json.decodeFromString<PayMonthSheet>(v) }.getOrNull()?.let { put(k.name, it) }
+                    decodeSheet(v)?.let { put(k.name, it) }
+                }
+            }
+        }
+    }
+
+    /** [allPayMonths] 的流版本：个税按税月归集要**跨年**取单（spec 003 §5），年度流不够用 */
+    val allPayMonthsFlow: Flow<Map<String, PayMonthSheet>> = dataStore.data.map { prefs ->
+        buildMap {
+            for ((k, v) in prefs.asMap()) {
+                if (k.name.startsWith("paymonth_") && k.name != PAY_MONTH_COLLAPSED.name &&
+                    k.name != PAY_MONTH_TEMPLATES.name && k.name != PAY_MONTH_CUSTOM_PRESETS.name && v is String
+                ) {
+                    decodeSheet(v)?.let { put(k.name, it) }
                 }
             }
         }
@@ -148,12 +179,6 @@ class SettingsDataSource @Inject constructor(
             }
         }
     }
-
-    private val PAY_MONTH_COLLAPSED = stringSetPreferencesKey("paymonth_collapsed")
-
-    /** 行模板键（v0.7.8.4） */
-    private val PAY_MONTH_TEMPLATES = stringPreferencesKey("paymonth_templates")
-    private val PAY_MONTH_CUSTOM_PRESETS = stringPreferencesKey("paymonth_custom_presets")
 
     // ---- 考勤周期 ----
     // 起始日仅 1–29（30/31 已从 UI 移除）；存量值 30/31 读取时收敛到 29

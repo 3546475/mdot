@@ -25,8 +25,11 @@ class JsonFetcher @Inject constructor(
             .header("Cache-Control", "no-cache")
             .build()
         client.executeWithBackoff(request, ioDispatcher).use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
+            if (!response.isSuccessful) throw HttpStatusException(response.code)
             response.body?.string() ?: throw IOException("空响应体")
         }
     }
 }
+
+/** HTTP 非 2xx。继承 [IOException] ⇒ 既有 catch (IOException) 的调用点不受影响。 */
+class HttpStatusException(val code: Int) : IOException("HTTP $code")

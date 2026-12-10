@@ -273,4 +273,76 @@ class PayMonthRowTemplateTest {
         val user = PayMonthItem(id = 1000L, name = "餐补", builtin = false)
         assertTrue("用户自己加的行必须允许按日", user.supportsDailyRate)
     }
+
+    // ---- 每月固定（2026-12 用户反馈：公会费这类金额应每月都扣）----
+
+    @Test
+    fun `每月固定 - 规则进模板并在新月份带入`() {
+        val base = PayMonthSheet.default()
+        val row = PayMonthItem(id = base.subsidy.nextUserRowId(), name = "公会费", amountCents = 1_100)
+        val sheet = base.replaceRows(PayGroup.SUBSIDY, base.subsidy + row)
+        val tpl = PayMonthTemplates().of(sheet).withFixedRule(PayGroup.SUBSIDY, row, 1_100)
+
+        assertEquals(1_100L, tpl.rows.single { it.name == "公会费" }.fixedAmountCents)
+        val fresh = PayMonthSheet.default().withTemplateRows(tpl)
+        assertEquals(1_100L, fresh.subsidy.single { it.name == "公会费" }.amountCents)
+    }
+
+    @Test
+    fun `每月固定 - 重算模板时按上次模板保留规则`() {
+        val base = PayMonthSheet.default()
+        val row = PayMonthItem(id = base.subsidy.nextUserRowId(), name = "公会费", amountCents = 1_100)
+        val sheet = base.replaceRows(PayGroup.SUBSIDY, base.subsidy + row)
+        val tpl = PayMonthTemplates().of(sheet).withFixedRule(PayGroup.SUBSIDY, row, 1_100)
+
+        // 模拟旧月份的单据：金额被改成 2200，但模板里规则仍应是 1100
+        val oldSheet = sheet.replaceRows(
+            PayGroup.SUBSIDY,
+            sheet.subsidy.map { if (it.name == "公会费") it.copy(amountCents = 2_200) else it },
+        )
+        val rebuilt = PayMonthTemplates().of(oldSheet, tpl)
+        assertEquals(1_100L, rebuilt.fixedAmountOf(PayGroup.SUBSIDY, oldSheet.subsidy.single { it.name == "公会费" }))
+    }
+
+    @Test
+    fun `每月固定 - 关闭规则后新月份不再带入`() {
+        val base = PayMonthSheet.default()
+        val row = PayMonthItem(id = base.subsidy.nextUserRowId(), name = "公会费", amountCents = 1_100)
+        val sheet = base.replaceRows(PayGroup.SUBSIDY, base.subsidy + row)
+        val off = PayMonthTemplates().of(sheet)
+            .withFixedRule(PayGroup.SUBSIDY, row, 1_100)
+            .withFixedRule(PayGroup.SUBSIDY, row, 0)
+
+        assertEquals(0L, off.fixedAmountOf(PayGroup.SUBSIDY, row))
+        val fresh = PayMonthSheet.default().withTemplateRows(off)
+        assertEquals(0L, fresh.subsidy.single { it.name == "公会费" }.amountCents)
+    }
+
+    @Test
+    fun `每月固定 - 按日配置会清掉固定规则`() {
+        val base = PayMonthSheet.default()
+        val daily = PayMonthItem(
+            id = base.subsidy.nextUserRowId(),
+            name = "公会费",
+            dayRateCents = 5_000,
+        )
+        val sheet = base.replaceRows(PayGroup.SUBSIDY, base.subsidy + daily)
+        val fixed = PayMonthTemplates(
+            listOf(PayMonthRowTemplate(PayGroup.SUBSIDY.name, "公会费", fixedAmountCents = 1_100)),
+        )
+
+        assertEquals(0L, fixed.of(sheet).fixedAmountOf(PayGroup.SUBSIDY, daily))
+        assertEquals(0L, fixed.withFixedRule(PayGroup.SUBSIDY, daily, 1_100).fixedAmountOf(PayGroup.SUBSIDY, daily))
+    }
+
+    @Test
+    fun `每月固定 - 出厂行与按日行不支持`() {
+        val base = PayMonthSheet.default()
+        val builtin = base.basic.single { it.id == PayMonthSheet.BASE_ROW_ID }
+        assertFalse(builtin.supportsFixedAmount)
+        assertTrue(PayMonthTemplates().withFixedRule(PayGroup.BASIC, builtin, 1_000).rows.isEmpty())
+
+        assertTrue(PayMonthItem(id = 1000L, name = "餐补", builtin = false).supportsFixedAmount)
+        assertFalse(PayMonthItem(id = 1000L, name = "餐补", dayRateCents = 1).supportsFixedAmount)
+    }
 }

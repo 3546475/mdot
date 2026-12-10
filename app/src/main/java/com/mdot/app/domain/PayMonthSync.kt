@@ -5,6 +5,7 @@ import com.mdot.app.domain.model.PayMonthItem
 import com.mdot.app.domain.model.PayMonthSheet
 import com.mdot.app.domain.model.PayMonthSource
 import com.mdot.app.domain.model.SalaryConfig
+import java.time.YearMonth
 
 /**
  * 记月（月度工资单）的**引擎推导**（纯函数，供单测）：
@@ -32,6 +33,8 @@ fun previewSheet(
     salary: SalaryConfig,
     dayCounts: PayMonthDayCounts,
     syncedAt: String,
+    /** 个税累计口径的跨月输入；null（开关关闭 / 工地无引擎）时不动个税行 */
+    tax: TaxYearContext? = null,
 ): PayMonthSheet {
     if (out == null) return stored
     return livePreviewSheet(
@@ -44,6 +47,7 @@ fun previewSheet(
         insurance = InsuranceFill.of(salary),
         // 请假分钟取**引擎**的数（单一出处），不在这里重数一遍
         dayCounts = dayCounts.copy(leaveMinutes = out.leaveMinutes),
+        tax = if (salary.taxAutoEnabled) tax else null,
     )
 }
 
@@ -67,6 +71,8 @@ internal fun applyRecordSync(
      * 默认全 0 ⇒ 这些行算出 0 元（而不是崩或沿用旧值），保持旧调用点行为不变。
      */
     dayCounts: PayMonthDayCounts = PayMonthDayCounts(),
+    /** 个税累计口径的跨月输入；null = 不自动算个税（开关关闭 / 未接入） */
+    tax: TaxYearContext? = null,
 ): PayMonthSheet {
     fun set(
         list: List<PayMonthItem>,
@@ -130,13 +136,151 @@ internal fun applyRecordSync(
     )
     // ---- 按日计算的行（v0.7.8.4）：**四组都要过**，（全勤奖已于同轮撤回自动化、降为手填。）
     // 且必须在上面那批引擎行回填之后（否则会覆盖掉它们的来源戳）----
-    return engineFilled.copy(
+    val autoFilled = engineFilled.copy(
         basic = applyAutoRows(engineFilled.basic, dayCounts, syncedAt),
         subsidy = applyAutoRows(engineFilled.subsidy, dayCounts, syncedAt),
         deduction = applyAutoRows(engineFilled.deduction, dayCounts, syncedAt),
         other = applyAutoRows(engineFilled.other, dayCounts, syncedAt),
     )
+    // ---- 个税（v0.7.10）：与社保/公积金同为引擎行，口径为**累计预扣法**。
+    // 必须最后算：本月收入/专项扣除要等上面各行填完才知道，且用「手改优先」后的有效值
+    // （用户把社保改高了，累计专项扣除就该按改后的算）。----
+    if (tax == null || tax.months <= 0) return autoFilled
+    val effective = autoFilled.copy(
+        basic = liveMerged(sheet.basic, autoFilled.basic),
+        subsidy = liveMerged(sheet.subsidy, autoFilled.subsidy),
+        deduction = liveMerged(sheet.deduction, autoFilled.deduction),
+        other = liveMerged(sheet.other, autoFilled.other),
+    )
+    val taxOut = TaxCalculator.estimate(
+        TaxCalculator.Input(
+            cumulativeIncomeCents = tax.priorIncomeCents + effective.incomeCents,
+            cumulativeDeductionCents = tax.priorDeductionCents + effective.deductionCents,
+            cumulativeSpecialCents = tax.priorSpecialCents + effective.specialDeductionCents,
+            cumulativeAdditionalCents = tax.additionalMonthlyCents * tax.months,
+            cumulativePaidCents = tax.priorPaidCents,
+            months = tax.months,
+        ),
+    )
+    return autoFilled.copy(other = set(autoFilled.other, PayMonthSheet.TAX_ROW_ID, taxOut.currentTaxCents))
 }
+
+/** 某月单据里「个人所得税」行的金额（累计已缴口径） */
+internal fun taxRowOf(sheet: PayMonthSheet): Long =
+    sheet.other.firstOrNull { it.id == PayMonthSheet.TAX_ROW_ID }?.amountCents ?: 0L
+
+/**
+ * 从**已存盘**单据汇总出目标月的个税累计口径（三处消费者共用，避免各写一套）。
+ *
+ * ⚠️ 只读 [storedMonths]（存盘值），**不许**传实时预览结果：预览会再调本函数反推，成环。
+ * 从未打开过的历史月份不在 [storedMonths] 里，按 0 计入（已知限制，见 specs/002 plan §7）。
+ *
+ * @param month 目标月（`months` = 它的 monthValue，累计区间 = 1 月到上月）
+ * @param storedMonths 目标月所在年度的存盘单据（键 = 月份 1–12，来自 `payMonthsFlow(year)`）
+ * @return 开关关闭时 null（= 不自动算个税）
+ */
+fun taxContextOf(
+    month: java.time.YearMonth,
+    storedMonths: Map<Int, PayMonthSheet>,
+    salary: SalaryConfig,
+): TaxYearContext? = taxContextFor(
+    taxMonth = month,
+    sheets = storedMonths.mapKeys { (m, _) ->
+        "${PAY_MONTH_KEY_PREFIX}${month.year}-${m.toString().padStart(2, '0')}"
+    },
+    salary = salary,
+)
+
+/**
+ * 按**税月**归集个税累计口径（spec 003）：税月 = 每张单据自己区间的结束月。
+ *
+ * 输入是**全部**存盘单据（可跨年）——周期单据的税月是次月，`payMonthsFlow(year)` 只盖一年会漏掉
+ * 上一年 12 月那张。
+ *
+ * 归集规则：同一税月的多张单据**金额累加**（切口径期可能同时存在自然月单与周期单），不择一。
+ * 只计入税月 `1..taxMonth-1` 的部分；本月自己的收入由 [applyRecordSync] 现算。
+ */
+fun taxContextFor(
+    taxMonth: YearMonth,
+    sheets: Map<String, PayMonthSheet>,
+    salary: SalaryConfig,
+): TaxYearContext? {
+    if (!salary.taxAutoEnabled) return null
+    val prior = sheets.entries.mapNotNull { (prefKey, sheet) ->
+        val key = payMonthKeyOf(prefKey) ?: return@mapNotNull null
+        val t = taxMonthOf(key, sheet)
+        if (t.year == taxMonth.year && t.monthValue < taxMonth.monthValue) sheet else null
+    }
+    return TaxYearContext(
+        priorIncomeCents = prior.sumOf { it.incomeCents },
+        priorDeductionCents = prior.sumOf { it.deductionCents },
+        priorSpecialCents = prior.sumOf { it.specialDeductionCents },
+        priorPaidCents = prior.sumOf { taxRowOf(it) },
+        additionalMonthlyCents = salary.taxAdditionalDeductionCents,
+        months = taxMonth.monthValue,
+    )
+}
+
+/**
+ * 个税页的累计基数（税月 ≤ [taxMonth]，**含本月已存盘单据**）。
+ *
+ * 与 [taxContextFor] 逐单同口径：按 `payMonthKeyOf` 解出**每张单据自己的 key** 再算税月。
+ * ⚠️ 不能拿目标月当所有单据的 key——无区间的旧单据会全部塌到目标月，
+ * 结果是跨年收入被重复累计、累计已缴恒为 0（docs/11 129）。
+ */
+data class TaxYearTotals(
+    /** 税月 1..本月 收入合计（页面「累计收入（1–本月）」；应发口径，未减扣款） */
+    val incomeThroughCents: Long = 0,
+    /** 税月 1..本月 扣款项目合计（事假/病假等，冲减应税收入） */
+    val deductionThroughCents: Long = 0,
+    /** 税月 1..本月 专项扣除合计（社保 + 公积金） */
+    val specialThroughCents: Long = 0,
+    /** 税月 1..上月 个税行合计（累计已预缴） */
+    val paidBeforeCents: Long = 0,
+)
+
+/** 按税月归集个税页的累计基数；口径见 [TaxYearTotals] */
+fun taxYearTotalsUpTo(
+    taxMonth: YearMonth,
+    sheets: Map<String, PayMonthSheet>,
+): TaxYearTotals {
+    var income = 0L
+    var deduction = 0L
+    var special = 0L
+    var paid = 0L
+    for ((prefKey, sheet) in sheets) {
+        val key = payMonthKeyOf(prefKey) ?: continue
+        val taxMonthOfSheet = taxMonthOf(key, sheet)
+        if (taxMonthOfSheet.year != taxMonth.year || taxMonthOfSheet > taxMonth) continue
+        income += sheet.incomeCents
+        deduction += sheet.deductionCents
+        special += sheet.specialDeductionCents
+        if (taxMonthOfSheet < taxMonth) paid += taxRowOf(sheet)
+    }
+    return TaxYearTotals(income, deduction, special, paid)
+}
+
+/**
+ * 个税累计口径的**跨月输入**（本年 1 月到**上月**的已存盘汇总）。
+ *
+ * 只含「上月为止」：本月收入/专项扣除要等 [applyRecordSync] 把各行填完才知道，
+ * 故由它自己现算（见该函数末尾）。
+ *
+ * @param priorIncomeCents 1..上月 记月收入合计（`incomeCents`，应发口径）
+ * @param priorDeductionCents 1..上月 扣款项目合计（`deductionCents`，冲减应税收入）
+ * @param priorSpecialCents 1..上月 专项扣除合计（`specialDeductionCents` = 社保 + 公积金）
+ * @param priorPaidCents 1..上月 个税行金额合计（累计已预缴）
+ * @param additionalMonthlyCents 专项附加扣除**月额**（内部按月份数相乘）
+ * @param months 计税月份数（= 目标月的 monthValue）；<= 0 = 不计算
+ */
+data class TaxYearContext(
+    val priorIncomeCents: Long = 0,
+    val priorDeductionCents: Long = 0,
+    val priorSpecialCents: Long = 0,
+    val priorPaidCents: Long = 0,
+    val additionalMonthlyCents: Long = 0,
+    val months: Int = 0,
+)
 
 /**
  * 按「引擎管钱的行」重算金额（纯函数）：
@@ -217,8 +361,10 @@ internal fun livePreviewSheet(
     compMinutes: Int = 0,
     insurance: InsuranceFill = InsuranceFill(),
     dayCounts: PayMonthDayCounts = PayMonthDayCounts(),
+    /** 个税累计口径的跨月输入；null = 不自动算个税 */
+    tax: TaxYearContext? = null,
 ): PayMonthSheet {
-    val synced = applyRecordSync(sheet, out, fillBase, syncedAt, compCashCents, compMinutes, insurance, dayCounts)
+    val synced = applyRecordSync(sheet, out, fillBase, syncedAt, compCashCents, compMinutes, insurance, dayCounts, tax)
     return synced.copy(
         basic = liveMerged(sheet.basic, synced.basic),
         subsidy = liveMerged(sheet.subsidy, synced.subsidy),
@@ -264,4 +410,10 @@ private fun liveMerged(old: List<PayMonthItem>, new: List<PayMonthItem>): List<P
  * （全勤奖曾也在此列，2026-10-08 撤回自动化后降为手填、**改为受本函数保护**，见 docs/11 077。）
  */
 internal fun PayMonthItem.isUserOwned(): Boolean =
-    !isAutoManaged && (source == PayMonthSource.EDITED || (engineCents == null && amountCents != 0L))
+    !isAutoManaged && (
+        source == PayMonthSource.EDITED ||
+            (engineCents == null && amountCents != 0L) ||
+            // 升级前的个税行（旧「填入记月」写入）：页面值 ≠ 当时估算值 ⇒ 用户改过，保留。
+            // 只有个税行会产生 ESTIMATED，故不影响其它行。
+            (source == PayMonthSource.ESTIMATED && engineCents != null && amountCents != engineCents)
+        )

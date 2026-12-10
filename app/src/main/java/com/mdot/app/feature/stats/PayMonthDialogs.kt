@@ -2,6 +2,7 @@ package com.mdot.app.feature.stats
 
 import com.mdot.app.core.designsystem.component.JiabanAlertDialog
 import com.mdot.app.core.designsystem.dialogContainerColor
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import com.mdot.app.core.designsystem.component.InlineConfirmButton
@@ -39,16 +41,27 @@ import com.mdot.app.core.designsystem.component.JiabanButton
 import com.mdot.app.core.designsystem.component.JiabanButtonRole
 import com.mdot.app.core.designsystem.component.JiabanSwitch
 import com.mdot.app.core.designsystem.component.FloatingLabelTextField
+import com.mdot.app.core.designsystem.EngineIcons
+import com.mdot.app.core.designsystem.IconSpec
 import com.mdot.app.core.designsystem.jiabanFilterChipColors
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EditItemDialog(
     item: PayMonthItem,
+    /** 该方法已有的「每月固定」金额（分）；0 = 未固定 */
+    fixedAmountCents: Long = 0,
     insurance: InsuranceEditUi? = null,
     /** 预览金额：由调用方用引擎函数算（硬规则 12：UI 不另写公式） */
     insurancePreview: (Int, Long) -> Long = { _, _ -> 0L },
-    onSave: (PayMonthItem, Int, Long) -> Unit,
+    /** 个税行专用：当前「每月自动计算」开关值；非 null = 这是个人所得税行，渲染开关 */
+    taxAuto: Boolean? = null,
+    onTaxAutoChange: (Boolean) -> Unit = {},
+    /** 个税行专用：跳个税明细页（数据来源、专项附加扣除、逐月结果） */
+    onOpenTaxDetail: (() -> Unit)? = null,
+    /** 个税行专用：税额所属月（税月，周期单据可能跨到次月）；null = 不显示 */
+    taxMonthLabel: String? = null,
+    onSave: (PayMonthItem, Int, Long, Long?) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -77,6 +90,19 @@ internal fun EditItemDialog(
     var dailyDeductLeave by remember { mutableStateOf(item.dayDeductLeave) }
     var nightLinked by remember { mutableStateOf(item.nightShiftLinked == true) }
     val dailyUnitCents = Money.parseYuanToCents(dailyUnit)
+    // ---- 「每月固定」态：规则与本月金额分开；改金额时默认只改本月 ----
+    var fixedOn by remember { mutableStateOf(fixedAmountCents > 0) }
+    var fixedFromNow by remember { mutableStateOf(false) }
+    val fixedDisplayCents = if (fixedAmountCents > 0) fixedAmountCents else (cents ?: 0L)
+    val fixedRuleToSave: Long? = when {
+        item.builtin -> null
+        dailyOn -> if (fixedAmountCents > 0) 0L else null
+        !fixedOn -> if (fixedAmountCents > 0) 0L else null
+        cents == null -> null
+        fixedAmountCents <= 0 -> cents
+        cents != item.amountCents -> if (fixedFromNow) cents else null
+        else -> null
+    }
     fun effRate(): Int =
         if (rateCustom) ((rateText.toDoubleOrNull() ?: 0.0) * 100).toInt().coerceIn(0, 10_000) else rateBp
 
@@ -110,6 +136,149 @@ internal fun EditItemDialog(
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                    if (fixedOn || fixedAmountCents > 0) {
+                        Text(
+                            stringResource(R.string.paymonth_fixed_daily_conflict),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+
+                // ---- 个税行：每月自动计算（累计预扣法，引擎行）----
+                taxAuto?.let { auto ->
+                    Spacer(Modifier.height(Spacing.m))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.paymonth_tax_auto_title),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            Spacer(Modifier.height(Spacing.xs))
+                            Text(
+                                stringResource(
+                                    if (auto) R.string.paymonth_tax_auto_hint
+                                    else R.string.paymonth_tax_auto_off_hint,
+                                ),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            taxMonthLabel?.let { label ->
+                                Spacer(Modifier.height(Spacing.xs))
+                                Text(
+                                    stringResource(R.string.paymonth_tax_tax_month, label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        JiabanSwitch(checked = auto, onCheckedChange = onTaxAutoChange)
+                    }
+                    onOpenTaxDetail?.let { open ->
+                        Spacer(Modifier.height(Spacing.s))
+                        Row(
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = open)
+                                .padding(vertical = Spacing.xs),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                stringResource(R.string.paymonth_tax_detail_action),
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Icon(
+                                EngineIcons.chevron(),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(IconSpec.inline),
+                            )
+                        }
+                    }
+                    if (item.source == com.mdot.app.domain.model.PayMonthSource.EDITED) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            stringResource(R.string.paymonth_tax_manual_note),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+
+                // ---- 每月固定：只给用户行；按日计算与固定互斥 ----
+                if (!item.builtin && !dailyOn) {
+                    Spacer(Modifier.height(Spacing.m))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                stringResource(R.string.paymonth_fixed_title),
+                                style = MaterialTheme.typography.labelLarge,
+                            )
+                            Spacer(Modifier.height(Spacing.xs))
+                            Text(
+                                if (fixedOn) {
+                                    stringResource(
+                                        R.string.paymonth_fixed_rule,
+                                        Money.yuanTrimText(fixedDisplayCents),
+                                    )
+                                } else {
+                                    stringResource(R.string.paymonth_fixed_hint)
+                                },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        JiabanSwitch(
+                            checked = fixedOn,
+                            onCheckedChange = {
+                                fixedOn = it
+                                if (!it) fixedFromNow = false
+                            },
+                        )
+                    }
+                    if (fixedOn && cents != null && cents <= 0) {
+                        Spacer(Modifier.height(Spacing.xs))
+                        Text(
+                            stringResource(R.string.paymonth_fixed_invalid),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                    if (fixedOn && fixedAmountCents > 0 && cents != null && cents != item.amountCents) {
+                        Spacer(Modifier.height(Spacing.s))
+                        Text(
+                            stringResource(R.string.paymonth_fixed_scope_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Spacer(Modifier.height(Spacing.xs))
+                        Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                            FilterChip(
+                                colors = jiabanFilterChipColors(),
+                                selected = !fixedFromNow,
+                                onClick = { fixedFromNow = false },
+                                label = {
+                                    Text(
+                                        stringResource(R.string.paymonth_fixed_scope_this_month),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                },
+                            )
+                            FilterChip(
+                                colors = jiabanFilterChipColors(),
+                                selected = fixedFromNow,
+                                onClick = { fixedFromNow = true },
+                                label = {
+                                    Text(
+                                        stringResource(R.string.paymonth_fixed_scope_from_now),
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                },
+                            )
+                        }
+                    }
                 }
 
                 // ---- 按日计算（行级属性）：开关 + 日单价 + 天数口径 + 请假开关 ----
@@ -337,10 +506,12 @@ internal fun EditItemDialog(
                         ),
                         effRate(),
                         if (baseFollows) 0L else (Money.parseYuanToCents(baseText) ?: 0L),
+                        fixedRuleToSave,
                     )
                 },
                 role = JiabanButtonRole.GHOST,
-                enabled = cents != null && (item.builtin || name.isNotBlank()),
+                enabled = cents != null && (item.builtin || name.isNotBlank()) &&
+                    !(fixedOn && !dailyOn && cents <= 0),
             )
         },
         dismissButton = {

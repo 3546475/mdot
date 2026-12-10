@@ -24,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,9 +35,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.dp
-import com.mdot.app.core.designsystem.component.ShrinkFeedbackButton
-import com.mdot.app.feature.record.rememberSaveWithHaptic
-import kotlinx.coroutines.delay
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -65,10 +61,8 @@ import com.mdot.app.core.designsystem.component.MonthStepper
 import com.mdot.app.core.designsystem.component.JiabanButton
 import com.mdot.app.core.designsystem.component.JiabanButtonRole
 import com.mdot.app.core.designsystem.component.JiabanButtonSize
-import com.mdot.app.core.designsystem.component.MessageSnackbarHost
 import com.mdot.app.core.designsystem.component.MonthPickDialog
 import com.mdot.app.core.designsystem.component.SectionCard
-import com.mdot.app.core.designsystem.component.rememberMessageSnackbar
 import com.mdot.app.domain.TaxCalculator
 import com.mdot.app.domain.util.Money
 import java.time.YearMonth
@@ -91,22 +85,7 @@ fun TaxEstimateScreen(
     val state by vm.state.collectAsStateWithLifecycle()
     val out = state.estimate
     val appliedText = state.manualText ?: Money.yuanTrimText(out.currentTaxCents)
-    val appliedCents = Money.parseYuanToCents(appliedText) ?: out.currentTaxCents
-    val opMessage by vm.messageFlow.collectAsStateWithLifecycle()
-    val (snackbarHostState, snackbarIsError) = rememberMessageSnackbar(
-        message = opMessage,
-        onClear = vm::clearMessage,
-    )
-    // 「填入记月」的保存反馈（触感 + 按钮收缩到 ✓）：与工资页保存同一套
     var showMonthPicker by remember { mutableStateOf(false) }
-    val applyHaptic = rememberSaveWithHaptic()
-    var applyFlash by remember { mutableStateOf(false) }
-    LaunchedEffect(applyFlash) {
-        if (applyFlash) {
-            delay(900)
-            applyFlash = false
-        }
-    }
 
     Box(Modifier.fillMaxSize()) {
         Column(
@@ -181,22 +160,6 @@ fun TaxEstimateScreen(
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                     )
-                    // 「填入记月」并进 hero 卡（2026-09-23 瘦身）：结果与动作不分家，
-                    // 省掉一张独立卡的标题与间距（÷ 分隔线区隔两个语义）
-                    Spacer(Modifier.height(Spacing.m))
-                    HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.3f), thickness = DividerThickness)
-                    Spacer(Modifier.height(Spacing.m))
-                    // 保存类动作统一走 ShrinkFeedbackButton（收缩到 ✓ 再展开）
-                    ShrinkFeedbackButton(
-                        text = stringResource(R.string.tax_apply_action),
-                        busy = applyFlash,
-                        onClick = {
-                            applyHaptic()
-                            applyFlash = true
-                            vm.applyToMonth(appliedCents, out.currentTaxCents)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
                 }
             }
 
@@ -250,6 +213,13 @@ fun TaxEstimateScreen(
                             Money.yuanWithSign(state.estimateInput.cumulativeIncomeCents),
                         )
                         HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.3f), thickness = DividerThickness)
+                        if (state.estimateInput.cumulativeDeductionCents > 0) {
+                            TaxSourceRow(
+                                stringResource(R.string.tax_source_deduction),
+                                Money.yuanWithSign(state.estimateInput.cumulativeDeductionCents),
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.3f), thickness = DividerThickness)
+                        }
                         TaxSourceRow(
                             stringResource(R.string.tax_source_basic, state.month.monthValue),
                             Money.yuanWithSign(TaxCalculator.BASIC_DEDUCTION_MONTHLY_CENTS * state.month.monthValue),
@@ -300,8 +270,6 @@ fun TaxEstimateScreen(
                 onDismiss = { showMonthPicker = false },
             )
         }
-
-        MessageSnackbarHost(snackbarHostState, snackbarIsError, Modifier.align(Alignment.BottomCenter))
     }
 }
 
@@ -358,9 +326,12 @@ private fun DeductionSection(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+            // ⚠️ 先 map 再 joinToString：joinToString 的 transform 是**可空函数参数**（不能内联），
+            // 在里面调 stringResource 会被 Compose 编译器拒（@Composable invocations can only happen…）
             val selectedNames = TaxDeductionItems.ALL
                 .filter { it.key in state.deductionKeys }
-                .joinToString("、") { it.label }
+                .map { stringResource(it.labelRes) }
+                .joinToString("、")
             if (selectedNames.isNotEmpty()) {
                 Spacer(Modifier.height(Spacing.xs))
                 Text(
@@ -423,7 +394,7 @@ private fun DeductionChipGroup(
                     label = {
                         Column {
                             Text(
-                                item.label,
+                                stringResource(item.labelRes),
                                 style = MaterialTheme.typography.labelLarge,
                             )
                             Text(

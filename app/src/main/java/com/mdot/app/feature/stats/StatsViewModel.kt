@@ -1,10 +1,12 @@
 package com.mdot.app.feature.stats
 
+import android.content.Context
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.mdot.app.R
 import com.mdot.app.core.datastore.SettingsDataSource
 import com.mdot.app.core.designsystem.component.buildWeekBars
 import com.mdot.app.core.designsystem.component.WorkHeatmap
@@ -21,6 +23,7 @@ import com.mdot.app.domain.model.WorkSystem
 import com.mdot.app.domain.util.TimeUtils
 import com.mdot.app.feature.record.RecordSheetController
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -45,6 +48,7 @@ class StatsViewModel @Inject constructor(
     dataRevision: com.mdot.app.core.repository.DataRevision,
     private val siteRepo: com.mdot.app.core.repository.SiteRepository,
     val recordSheet: RecordSheetController,
+    @ApplicationContext private val context: Context,
 ) : ViewModel() {
 
     private val today: LocalDate = LocalDate.now()
@@ -266,13 +270,13 @@ class StatsViewModel @Inject constructor(
                     salary.hasBaseSalary || salary.manualRatesCents.values.any { it > 0 }
             }
             val pieShift = records.filter { it.type == RecordType.OT }
-                .groupBy { it.shiftName ?: "未选班次" }
+                .groupBy { it.shiftName ?: context.getString(R.string.stats_pie_no_shift) }
                 .map { (name, list) -> PieSlice(name, list.sumOf { it.durationMinutes }.toFloat()) }
                 // 「只记班次」的 0 时长记录（v0.7.9.0）不贡献时长 ⇒ 过滤掉，别画出 0 值扇区
                 .filter { it.value > 0f }
                 .sortedByDescending { it.value }
             val pieLeave = records.filter { it.type == RecordType.LEAVE }
-                .groupBy { it.leaveType?.displayName ?: "其他" }
+                .groupBy { it.leaveType?.displayName ?: context.getString(R.string.stats_pie_other) }
                 .map { (name, list) -> PieSlice(name, list.sumOf { it.durationMinutes }.toFloat()) }
                 .sortedByDescending { it.value }
             // 统一热点图强度：加班分钟（WorkHeatmap 按 v/max 归一，单位不影响渲染；柱状卡 prettyDuration 需要分钟）

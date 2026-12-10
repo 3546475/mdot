@@ -65,21 +65,22 @@ class AppearanceViewModel @Inject constructor(
 
 /** 外观摘要（我的页外观行右值），如"浅色 · 抹茶绿"/"跟随系统 · 动态取色"；MIUIX 引擎加前缀 */
 fun appearanceSummary(context: android.content.Context, config: AppearanceConfig): String {
-    val theme = when (config.themeMode) {
-        ThemeMode.LIGHT -> "浅色"
-        ThemeMode.DARK -> "深色"
-        ThemeMode.SYSTEM -> "跟随系统"
-    }
+    val theme = context.getString(config.themeMode.labelRes())
     val core = if (config.dynamicColor &&
         android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
     ) {
-        "$theme · 动态取色"
+        "$theme · ${context.getString(com.mdot.app.R.string.appearance_dynamic_color)}"
     } else {
         val paletteRes = com.mdot.app.core.designsystem.paletteOptions()
             .firstOrNull { it.first == config.paletteId }?.second
-        val palette = paletteRes?.let { context.getString(it) } ?: "自定义"
+        val palette = paletteRes?.let { context.getString(it) }
+            ?: context.getString(com.mdot.app.R.string.appearance_palette_custom)
         "$theme · $palette"
     }
     // MD3 是出厂默认，不加前缀（保持既有回显）；MIUIX 引擎标出来，否则摘要看不出换过引擎
-    return if (config.themeEngine == ThemeEngine.MIUIX) "MIUIX · $core" else core
+    return if (config.themeEngine == ThemeEngine.MIUIX) {
+        "${context.getString(ThemeEngine.MIUIX.labelRes())} · $core"
+    } else {
+        core
+    }
 }

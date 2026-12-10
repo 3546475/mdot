@@ -232,6 +232,8 @@ private fun ModeChip(text: String, onClick: () -> Unit) {
  * @param maxMonth 可选月份上限（含），null = 不封顶（默认，记月页/个税页需能看未来月做预算）。
  *   需要「不越今天」时由调用方传 `YearMonth.now()`——**注意上限是「哪个越界点」而不是布尔**：
  *   明细页曾用布尔 `disableFutureMonths`（内部按"今天"判定）而细节与调用方预期不符，见 docs/11 074。
+ * @param header 网格上方的可选内容槽（记月页放「自然月 / 考勤周期」口径 chip，与统计页区间弹窗同构）。
+ *   槽内切换**不应关闭弹窗**：调用方回调只管状态，`onPick` 才是「选中并关闭」。
  */
 @Composable
 fun MonthPickDialog(
@@ -240,6 +242,7 @@ fun MonthPickDialog(
     onPick: (YearMonth) -> Unit,
     onDismiss: () -> Unit,
     maxMonth: YearMonth? = null,
+    header: (@Composable () -> Unit)? = null,
 ) {
     val thisMonth = YearMonth.now()
 
@@ -247,13 +250,19 @@ fun MonthPickDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            MonthPickContent(
-                selected = selected,
-                onPick = onPick,
-                maxMonth = maxMonth,
-                // 月份粒度下「回本月」一次点掉整件事，故直接关闭
-                onBackToCurrent = { onPick(thisMonth) },
-            )
+            Column {
+                if (header != null) {
+                    header()
+                    Spacer(Modifier.height(Spacing.m))
+                }
+                MonthPickContent(
+                    selected = selected,
+                    onPick = onPick,
+                    maxMonth = maxMonth,
+                    // 月份粒度下「回本月」一次点掉整件事，故直接关闭
+                    onBackToCurrent = { onPick(thisMonth) },
+                )
+            }
         },
         // 月份/年份粒度：点一下即生效并关闭 ⇒ **无确认键**（传 null，不要传 `{}`）
         dismissButton = {

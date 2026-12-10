@@ -77,6 +77,14 @@ object Routes {
     /** 更新日志页（内容只从线上 CHANGELOG.md 拉） */
     const val CHANGELOG = "settings/changelog"
 
+    /** 第三方许可清单页（关于页「开源许可」入口） */
+    const val LICENSES = "settings/licenses"
+
+    /** 许可全文页：license=许可 id（APACHE_2_0 / MIT / SQLCIPHER_CE） */
+    const val LICENSE_DETAIL_PATTERN = "settings/licenses/detail?license={license}"
+
+    fun licenseDetail(licenseId: String): String = "settings/licenses/detail?license=$licenseId"
+
     fun calendar(month: String? = null): String =
         if (month == null) "calendar" else "calendar?month=$month"
 }

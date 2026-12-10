@@ -4,7 +4,7 @@
     <string name="home_overtime_prefix">"超时 "</string>
     <string name="home_overtime_hours">%1$sh</string>
     <string name="home_overtime_standard_suffix">" · 标准 %1$sh（至今）"</string>
-    <string name="home_today_empty">今日还没记，点此去记</string>
+    <string name="home_today_empty">今天还没记</string>
     <string name="home_today_ot">今日 %1$sh</string>
     <!-- 数据区 hero 换成金额后，时长不再占大数字 → 今日胶囊旁补一颗同款「总 Xh」把时长留住 -->
     <string name="home_total_ot">总 %1$sh</string>

@@ -80,6 +80,13 @@ data class PayMonthItem(
      */
     val supportsDailyRate: Boolean
         get() = !builtin || id == PayMonthSheet.OTHER_SUBSIDY_ROW_ID
+
+    /**
+     * 本行是否**允许**配「每月固定」：只给用户自己添加的行，且不能同时是按日行。
+     * 出厂行要么有引擎算法、要么是手填项，固定语义会和它们打架。
+     */
+    val supportsFixedAmount: Boolean
+        get() = !builtin && !isDailyComputed
 }
 
 /** 记月行金额来源 */
@@ -101,6 +108,14 @@ data class PayMonthSheet(
     val subsidy: List<PayMonthItem> = emptyList(),
     val deduction: List<PayMonthItem> = emptyList(),
     val other: List<PayMonthItem> = emptyList(),
+    /**
+     * 本单据的记账区间（ISO `yyyy-MM-dd`，闭区间；`null` = 旧数据，按自然月解释）。
+     *
+     * 用字符串而不是 `LocalDate`：本项目 `Json` 没注册 java.time 序列化器（同 [PayMonthItem.syncedAt]）。
+     * 解析与回退规则集中在 `domain/PayMonthPeriod.kt`，别在这里另写一套。
+     */
+    val periodFrom: String? = null,
+    val periodTo: String? = null,
 ) {
     /** 应发 = 基本 + 补贴 */
     val incomeCents: Long get() = basic.sumOf { it.amountCents } + subsidy.sumOf { it.amountCents }
@@ -112,10 +127,21 @@ data class PayMonthSheet(
     val otherCents: Long get() = other.sumOf { it.amountCents }
 
     /**
+     * 专项扣除 = 社保 + 公积金（个税税前可扣的三险一金个人部分）。
+     *
+     * `other` 里还有个税行与用户自加的项目（工会费、自定义扣项），那些**不是**税前扣除，不能算进来。
+     */
+    val specialDeductionCents: Long
+        get() = other.filter { it.id == SOCIAL_ROW_ID || it.id == FUND_ROW_ID }.sumOf { it.amountCents }
+
+    /**
      * 实发 = 应发 − 扣款 − 其他。
      * 金额全程「分」（Long）逐条求和，无除法故无舍入问题（硬规则 1）。
      */
     val netCents: Long get() = incomeCents - deductionCents - otherCents
+
+    /** 应税收入 = 应发 − 扣款项目（事假/病假等本就没挣到，不属于应税收入）；不足 0 按 0 */
+    val taxableIncomeCents: Long get() = (incomeCents - deductionCents).coerceAtLeast(0L)
 
     /**
      * 应发构成（v0.7.4 汇总卡占比条）：基本工资 / 加班工资 / 其他应发（调休折现 + 补贴）。
@@ -268,6 +294,10 @@ fun PayMonthItem.insuranceKindOf(group: PayGroup): InsuranceKind? = when {
     else -> null
 }
 
+/** 是否「个人所得税」出厂行（id 只在**组内**唯一，故必须叠组与 builtin 一起判） */
+fun PayMonthItem.isTaxRow(group: PayGroup): Boolean =
+    group == PayGroup.OTHER && builtin && id == PayMonthSheet.TAX_ROW_ID
+
 /**
  * 下一个**用户新增行**的 id：从 [PayMonthSheet.USER_ROW_ID_BASE] 起自增，
  * **避开出厂固定行的 id 号段**（否则扣款组会撞上 [PayMonthSheet.SOCIAL_ROW_ID]/[PayMonthSheet.FUND_ROW_ID]）。
@@ -304,7 +334,8 @@ enum class PayGroup { BASIC, SUBSIDY, DEDUCTION, OTHER }
  * （用户 2026-10-08 问"这个月添加的非默认项目下个月还会有吗"——原本的答案是"不会"，
  * 只有「导入上月」按钮能整张带过来，而它是**全量覆盖**、连金额一起、还会冲掉本月改动）。
  *
- * 模板**只记行与配置，不记金额**：金额每月按当月数据重算，所以单价能继承、金额不会过期。
+ * 模板默认**不记金额**：金额每月按当月数据重算，所以单价能继承、金额不会过期。
+ * 例外是「每月固定」行（[PayMonthRowTemplate.fixedAmountCents]）：规则存模板，新月份首次铺底时带入。
  *
  * @property builtinId 出厂固定行记其 id（按 id 匹配，改名也不丢配置）；
  *   用户新增行为 null（按 [group] + [name] 匹配——用户行的 id 每月重新分配，不可靠）。
@@ -319,22 +350,84 @@ data class PayMonthRowTemplate(
     val dayDeductLeave: Boolean = false,
     /** 夜班联动（同 [PayMonthItem.nightShiftLinked]）；null = 旧模板未设置 */
     val nightShiftLinked: Boolean? = null,
+    /** 每月固定金额（分）；0 = 未固定。只对用户行且未按日计算的行生效 */
+    val fixedAmountCents: Long = 0,
 )
 
 /** 全部行模板（跨月持久化；进备份包，换手机/恢复不丢） */
 @Serializable
-data class PayMonthTemplates(val rows: List<PayMonthRowTemplate> = emptyList()) {    /**
+data class PayMonthTemplates(val rows: List<PayMonthRowTemplate> = emptyList()) {
+    /**
      * 由当前单据**重算**模板：用户行进模板；出厂行只在**配了按日计算**时进模板
      * （没配的话出厂行本来就每月都有，没必要记）。
      */
-    fun of(sheet: PayMonthSheet): PayMonthTemplates = PayMonthTemplates(
-        buildList {
-            addAll(templatesOf(PayGroup.BASIC, sheet.basic))
-            addAll(templatesOf(PayGroup.SUBSIDY, sheet.subsidy))
-            addAll(templatesOf(PayGroup.DEDUCTION, sheet.deduction))
-            addAll(templatesOf(PayGroup.OTHER, sheet.other))
+    fun of(sheet: PayMonthSheet, previous: PayMonthTemplates = PayMonthTemplates()): PayMonthTemplates =
+        PayMonthTemplates(
+            buildList {
+                addAll(templatesOf(PayGroup.BASIC, sheet.basic))
+                addAll(templatesOf(PayGroup.SUBSIDY, sheet.subsidy))
+                addAll(templatesOf(PayGroup.DEDUCTION, sheet.deduction))
+                addAll(templatesOf(PayGroup.OTHER, sheet.other))
+            }
+        ).carryFixedFrom(previous)
+
+    /** 某行当前的固定金额；0 = 未固定或不支持固定 */
+    fun fixedAmountOf(group: PayGroup, item: PayMonthItem): Long {
+        if (!item.supportsFixedAmount) return 0
+        return rows.firstOrNull { it.matches(group, item) }?.fixedAmountCents ?: 0
+    }
+
+    /**
+     * 设置/清除某行的固定规则。`cents <= 0` 或该行不支持固定时写 0。
+     * 目标行不在模板里（正常不会发生，用户行由 [of] 收入）时补一条。
+     */
+    fun withFixedRule(group: PayGroup, item: PayMonthItem, cents: Long): PayMonthTemplates {
+        val value = if (item.supportsFixedAmount && cents > 0) cents else 0
+        val index = rows.indexOfFirst { it.matches(group, item) }
+        if (index < 0) {
+            if (value == 0L) return this
+            return copy(
+                rows = rows + PayMonthRowTemplate(
+                    group = group.name,
+                    name = item.name,
+                    builtinId = item.id.takeIf { item.builtin },
+                    dayRateCents = item.dayRateCents,
+                    dayBasis = item.dayBasis,
+                    dayDeductLeave = item.dayDeductLeave,
+                    nightShiftLinked = item.nightShiftLinked,
+                    fixedAmountCents = value,
+                ),
+            )
         }
-    )
+        if (rows[index].fixedAmountCents == value) return this
+        return copy(
+            rows = rows.toMutableList().also { it[index] = it[index].copy(fixedAmountCents = value) },
+        )
+    }
+
+    /** 按同一行把旧模板的固定规则搬到新模板；按日行强制清 0。 */
+    fun carryFixedFrom(previous: PayMonthTemplates): PayMonthTemplates {
+        if (rows.isEmpty() || previous.rows.isEmpty()) return this
+        return copy(
+            rows = rows.map { row ->
+                val old = previous.rows.firstOrNull { it.sameRowAs(row) }
+                val fixed = if (row.dayRateCents > 0) 0 else old?.fixedAmountCents ?: 0
+                if (fixed == row.fixedAmountCents) row else row.copy(fixedAmountCents = fixed)
+            },
+        )
+    }
+
+    private fun PayMonthRowTemplate.sameRowAs(other: PayMonthRowTemplate): Boolean =
+        group == other.group && (
+            if (builtinId != null) builtinId == other.builtinId
+            else other.builtinId == null && name == other.name
+        )
+
+    private fun PayMonthRowTemplate.matches(group: PayGroup, item: PayMonthItem): Boolean =
+        this.group == group.name && (
+            if (builtinId != null) builtinId == item.id
+            else !item.builtin && name == item.name
+        )
 
     private fun templatesOf(group: PayGroup, list: List<PayMonthItem>): List<PayMonthRowTemplate> =
         list.mapNotNull { item ->
@@ -445,10 +538,11 @@ fun PayMonthSheet.withTemplateRows(templates: PayMonthTemplates): PayMonthSheet 
                 )
             }
         } else {
-            // 模板里有、这张单没有 ⇒ 用户行（上月加过）：按模板补出来，金额留 0 交给引擎算
+            // 模板里有、这张单没有 ⇒ 用户行（上月加过）：按模板补出来，金额取固定规则（默认 0）
             rows + PayMonthItem(
                 id = rows.nextUserRowId(),
                 name = t.name,
+                amountCents = t.fixedAmountCents,
                 dayRateCents = t.dayRateCents,
                 dayBasis = t.dayBasis,
                 dayDeductLeave = t.dayDeductLeave,

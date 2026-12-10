@@ -27,7 +27,7 @@
     <string name="site_project_purge_title">彻底删除项目？</string>
     <string name="site_project_purge_body">永久删除「%1$s」及其全部出勤、包工、借支与结算数据，不可恢复。</string>
     <string name="site_project_purge_confirm">彻底删除</string>
-    <string name="site_projects_empty">还没有项目，点右上角「创建新项目」</string>
+    <string name="site_projects_empty">还没有项目</string>
     <string name="site_project_drag_hint">长按拖动排序</string>
     <string name="site_project_delete">删除</string>
     <string name="site_project_current_badge">当前</string>
@@ -84,7 +84,7 @@
     <string name="site_project_settings">项目设置</string>
     <string name="site_project_create">创建新项目</string>
     <string name="site_project_name_label">项目名称</string>
-    <string name="site_project_archive">删除项目</string>
+    <string name="site_project_archive">归档项目</string>
     <string name="site_project_archive_body">有记录的项目转为「归档」（数据保留，不再出现在列表）；空项目直接删除。</string>
     <string name="site_ot_by_day">按加班工</string>
     <string name="site_ot_by_hour">按小时算</string>
@@ -132,7 +132,7 @@
     <string name="site_piece_quantity">工程量</string>
     <string name="site_piece_price">单价</string>
     <string name="site_piece_price_unit">元/单位</string>
-    <string name="site_advance_yuan_unit">元</string>
+    <string name="site_yuan_unit">元</string>
     <string name="site_piece_auto_hint">量×价自动</string>
     <!-- 工量单位（v0.6.2：数字输入框 + 单位按钮 → 自实现底部弹层选单位） -->
     <string name="site_unit_picker_title">选择单位</string>

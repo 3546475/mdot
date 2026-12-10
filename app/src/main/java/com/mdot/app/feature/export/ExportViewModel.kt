@@ -16,6 +16,7 @@ import com.mdot.app.core.util.PayslipRenderer
 import com.mdot.app.domain.CycleCalculator
 import com.mdot.app.domain.PayrollCalculator
 import com.mdot.app.domain.model.PayMonthSheet
+import com.mdot.app.domain.periodOr
 import com.mdot.app.domain.model.WorkSystem
 import com.mdot.app.domain.model.withTemplateRows
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -95,9 +96,9 @@ class ExportViewModel @Inject constructor(
         st.copy(range = range, workSystem = salary.workSystem, sheetMonth = sheetMonthOf(range))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ExportUiState())
 
-    /** 工资单月份 = 区间**结束日**所在月（自然月=本月；周期 9/26–10/25=10 月；自定义=止日所在月） */
+    /** 工资单月份 = 区间**起始日**所在月（周期口径下即锚点月，与记月页展示的月份一致） */
     private fun sheetMonthOf(range: CycleCalculator.Period?): java.time.YearMonth =
-        java.time.YearMonth.from(range?.to ?: today)
+        sheetMonthOf(range, today)
 
     fun onDimension(d: ExportDimension) = extra.update { it.copy(dimension = d, doneText = null, errorText = null) }
     fun onCustomFrom(d: LocalDate) = extra.update { it.copy(customFrom = d) }
@@ -210,20 +211,27 @@ class ExportViewModel @Inject constructor(
         salary: com.mdot.app.domain.model.SalaryConfig,
         workdays: Set<java.time.DayOfWeek>,
     ): PayMonthSheet {
-        val from = month.atDay(1)
-        val to = month.atEndOfMonth()
+        val templates = settings.payMonthTemplatesFlow.first()
+        val storedSheet = settings.payMonthFlow(month.toString()).first()
+        // 记账区间（spec 003）：单据自带区间优先，否则按当前口径推导（与记月页/首页同一函数）
+        val derived = CycleCalculator.calendarRange(
+            month,
+            settings.cycleAnchorDayFlow.first(),
+            settings.payMonthCycleViewFlow.first(),
+        )
+        val period = storedSheet?.periodOr(derived) ?: derived
+        val from = period.from
+        val to = period.to
         val records = recordRepo.getRange(from, to)
         val out = PayrollCalculator.summarize(
             PayrollCalculator.Input(
                 salary,
                 records.map { it.toCalcLite() },
                 tierOf = { date -> holidayRepo.tierFor(date, workdays) },
-                standardMinutes = autoStandardMinutes(salary, workdays, CycleCalculator.Period(from, to)),
+                standardMinutes = autoStandardMinutes(salary, workdays, period),
             )
         )
-        val templates = settings.payMonthTemplatesFlow.first()
-        val stored = settings.payMonthFlow(month.toString()).first()
-            ?: PayMonthSheet.default().withTemplateRows(templates)
+        val stored = storedSheet ?: PayMonthSheet.default().withTemplateRows(templates)
         val (holidays, makeups) = holidayRepo.holidaySetsInRange(from, to)
         val counts = com.mdot.app.domain.PayMonthDaily.counts(
             from = from,
@@ -236,7 +244,19 @@ class ExportViewModel @Inject constructor(
             leaveMinutes = out.leaveMinutes,
             nightRecordDates = com.mdot.app.domain.PayMonthDaily.nightDates(records),
         )
-        return com.mdot.app.domain.previewSheet(stored, out, salary, counts, today.toString())
+        return com.mdot.app.domain.previewSheet(
+            stored,
+            out,
+            salary,
+            counts,
+            today.toString(),
+            // 个税累计口径：按税月归集全部存盘单据（不递归预览）
+            com.mdot.app.domain.taxContextFor(
+                com.mdot.app.domain.taxMonthFor(month, storedSheet, derived),
+                settings.allPayMonthsFlow.first(),
+                salary,
+            ),
+        )
     }
 
     /** 生成工资单长图并打开预览弹窗（不直接分享） */
@@ -328,3 +348,12 @@ class ExportViewModel @Inject constructor(
         return CycleCalculator.standardMinutesFor(range.from, range.to, workdays, holidays, makeups)
     }
 }
+
+/**
+ * 工资单月份 = 区间**起始日**所在月（spec 003）。
+ *
+ * 周期口径下起始日就是该期的锚点月（9/26–10/25 ⇒ 9 月单），与记月页展示的月份一致；
+ * 自然月与自定义区间同样取起始月（自定义区间跨月时以起始月为准，结束月不再参与）。
+ */
+internal fun sheetMonthOf(range: CycleCalculator.Period?, today: LocalDate): java.time.YearMonth =
+    java.time.YearMonth.from(range?.from ?: today)
