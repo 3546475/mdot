@@ -1,16 +1,16 @@
 {
-  "versionName": "0.7.11.0",
-  "versionCode": 70,
-  "tag": "v0.7.11.0",
-  "releaseNotes": "## 更新内容\n\n**新增**\n\n- **App 里能看更新日志了**：设置 → 关于 → 「更新日志」。以前想知道这次更新改了什么，得去网页翻；\n  现在在 App 里就能一页页往下看，按版本从新到旧排。内容从线上取，断网时显示上一次拉到的内容并标注一下\n- **升级后第一次打开，会看到「本次更新」**：装上新版第一次启动，会弹一张卡片，把这次的改动列出来，\n  看完点「知道了」就行；同一个版本只弹一次，下次启动不再打扰\n\n**说明**\n\n- 更新日志的内容来自网上的 CHANGELOG.md；第一次打开没网会看到「拉取失败」，连上再点重试即可\n\n\n系统要求：Android 10（API 29）及以上。",
+  "versionName": "0.7.12.0",
+  "versionCode": 71,
+  "tag": "v0.7.12.0",
+  "releaseNotes": "## 更新内容\n\n**新增**\n\n- 记月可切换「自然月 / 考勤周期」\n- 自定义项目可设每月固定金额，自动延续到下月\n- 个税按累计预扣法自动计算\n\n**修复**\n\n- 补贴/扣款被误算成税前扣除，个税偏少\n- 事假、病假未冲减应税收入\n- 个税跨年重复累计\n\n**说明**\n\n- 每月固定只对自加项目生效；旧单据按自然月\n- 累计收入只统计打开过的月份\n\n\n系统要求：Android 10（API 29）及以上。",
   "apkUrl": {
-    "arm64-v8a": "https://github.com/3546475/mdot/releases/download/v0.7.11.0/MDOT-RELEASE-0.7.11.0-v8a.apk",
-    "armeabi-v7a": "https://github.com/3546475/mdot/releases/download/v0.7.11.0/MDOT-RELEASE-0.7.11.0-v7a.apk",
-    "universal": "https://github.com/3546475/mdot/releases/download/v0.7.11.0/MDOT-RELEASE-0.7.11.0-dual.apk"
+    "arm64-v8a": "https://github.com/3546475/mdot/releases/download/v0.7.12.0/MDOT-RELEASE-0.7.12.0-v8a.apk",
+    "armeabi-v7a": "https://github.com/3546475/mdot/releases/download/v0.7.12.0/MDOT-RELEASE-0.7.12.0-v7a.apk",
+    "universal": "https://github.com/3546475/mdot/releases/download/v0.7.12.0/MDOT-RELEASE-0.7.12.0-dual.apk"
   },
   "apkSha256": {
-    "arm64-v8a": "f8aa68d7a1c11ae59f8868561a9281e46884783d24d1f5eaa67710d50be42a02",
-    "armeabi-v7a": "bbb858d87b30d4a6bb844f2a7c4931942265e90134a601e1ef963767e92e430b",
-    "universal": "a05cfa8569e4567c64d8682fd4ffaedde0d683fd2f1b83bd43767b62be50c464"
+    "arm64-v8a": "77aa90510a6258fc95f06c80ea5fd4968d7eac2d0e2ffd1af33cf7485e73550b",
+    "armeabi-v7a": "31874cf3823fd4e7b695137044caae77d3f8a284755cf9ba78e7d447dd03dccf",
+    "universal": "e1d3fe7ffef2be437f6e1823a0c6519faceed28442e83778c01c6ec9ceddcb7a"
   }
 }
